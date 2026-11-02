@@ -93,13 +93,17 @@ function RestoreEngine.copyDir(src_dir, dest_dir, exclude_filter, is_root)
                 elseif mode == "file" then
                     local sf = io.open(src_item, "rb")
                     if sf then
-                        local content = sf:read("*all")
-                        sf:close()
                         local df = io.open(dest_item, "wb")
                         if df then
-                            df:write(content)
+                            local CHUNK_SIZE = 65536
+                            while true do
+                                local chunk = sf:read(CHUNK_SIZE)
+                                if not chunk or #chunk == 0 then break end
+                                df:write(chunk)
+                            end
                             df:close()
                         end
+                        sf:close()
                     end
                 end
             end
@@ -219,6 +223,18 @@ function RestoreEngine.inspectArchive(archive_path)
     local fonts_list = manifest.installed_fonts or {}
     local dicts_list = manifest.installed_dictionaries or {}
 
+    local books_summary = manifest.books_summary
+    if not books_summary and (manifest.components and manifest.components[Constants.COMPONENTS.BOOKS]) then
+        local inspected = ArchiverMgr.inspectBooksInArchive(archive_path)
+        if inspected and inspected.count > 0 then
+            books_summary = {
+                count = inspected.count,
+                total_size = inspected.total_size,
+                mode = "unknown",
+            }
+        end
+    end
+
     return {
         manifest = manifest,
         is_same_device = is_same,
@@ -229,6 +245,7 @@ function RestoreEngine.inspectArchive(archive_path)
         available_patches = patches_list,
         available_fonts = fonts_list,
         available_dictionaries = dicts_list,
+        books_summary = books_summary,
     }
 end
 
@@ -266,6 +283,23 @@ function RestoreEngine.executeRestore(archive_path, options)
 
     local selected_components = options.selected_components or manifest.components or Constants.DEFAULT_COMPONENT_SELECTION
 
+    -- Pre-flight disk space check if books are being restored
+    local target_books_dirs = options.books_dirs or (options.books_dir and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+    local primary_books_dir = target_books_dirs[1] or ArchiverMgr.getEffectiveBooksDir()
+
+    if selected_components[Constants.COMPONENTS.BOOKS] then
+        local books_size = (inspect.books_summary and inspect.books_summary.total_size) or 0
+        if books_size > 0 then
+            local free_space = Retention.getFreeDiskSpace(primary_books_dir)
+            if free_space then
+                local required_space = books_size + Constants.DISK_SPACE_HEADROOM_BYTES
+                if free_space < required_space then
+                    return false, string.format(_("Insufficient disk space to restore books. %s required (%s free)."), Retention.formatSize(required_space), Retention.formatSize(free_space))
+                end
+            end
+        end
+    end
+
     -- 2. Create safety rollback snapshot (skip during undo to avoid overwriting rollback with current state)
     if not options.is_undo then
         if options.is_canceled and options.is_canceled() then
@@ -279,14 +313,17 @@ function RestoreEngine.executeRestore(archive_path, options)
         end
     end
 
-    -- 3. Extract archive to staging directory
+    -- 3. Extract archive to staging directory (skipping book files to prevent RAM exhaustion and staging bloat)
     if options.is_canceled and options.is_canceled() then
         return false, "canceled"
     end
     if options.on_phase then options.on_phase(_("Extracting backup files to staging...")) end
 
     RestoreEngine.removeDir(staging_dir)
-    local ok_ext, ext_err = ArchiverMgr.extractArchive(archive_path, staging_dir, options.on_progress, options.is_canceled)
+    local skip_books_filter = function(entry_path)
+        return not entry_path:match("^books/")
+    end
+    local ok_ext, ext_err = ArchiverMgr.extractArchive(archive_path, staging_dir, options.on_progress, options.is_canceled, skip_books_filter)
     if not ok_ext then
         RestoreEngine.removeDir(staging_dir)
         if ext_err == "canceled" or (options.is_canceled and options.is_canceled()) then
@@ -665,6 +702,52 @@ function RestoreEngine.executeRestore(archive_path, options)
         end
     end
 
+    -- 12b. Process book files directly to destination without staging
+    local books_restored = 0
+    local books_skipped = 0
+    if selected_components[Constants.COMPONENTS.BOOKS] then
+        if options.on_phase then options.on_phase(_("Restoring book files directly to library...")) end
+
+        local function resolveBookDest(entry_path)
+            if entry_path:sub(1, #Constants.ARCHIVE_BOOKS_PREFIX) == Constants.ARCHIVE_BOOKS_PREFIX then
+                local rel = entry_path:sub(#Constants.ARCHIVE_BOOKS_PREFIX + 1):gsub("^[/\\]+", "")
+                return primary_books_dir .. "/" .. rel
+            elseif entry_path:sub(1, #Constants.ARCHIVE_BOOKS_ROOTS_PREFIX) == Constants.ARCHIVE_BOOKS_ROOTS_PREFIX then
+                local rest = entry_path:sub(#Constants.ARCHIVE_BOOKS_ROOTS_PREFIX + 1):gsub("^[/\\]+", "")
+                local root_idx_str, rel = rest:match("^([^/\\]+)[/\\](.*)$")
+                local idx = tonumber(root_idx_str)
+                if idx then
+                    local target_dest = target_books_dirs[idx]
+                    if not target_dest or target_dest == "" then
+                        local origin_dirs = (manifest and manifest.device and manifest.device.books_dirs)
+                        local origin_name = origin_dirs and origin_dirs[idx] and origin_dirs[idx]:match("([^/\\]+)[/\\]*$")
+                        origin_name = origin_name or ("folder_" .. idx)
+                        target_dest = primary_books_dir .. "/" .. origin_name
+                    end
+                    return target_dest .. "/" .. rel
+                end
+            elseif entry_path:sub(1, #Constants.ARCHIVE_BOOKS_ABS_PREFIX) == Constants.ARCHIVE_BOOKS_ABS_PREFIX then
+                local rel = entry_path:sub(#Constants.ARCHIVE_BOOKS_ABS_PREFIX + 1):gsub("^[/\\]+", "")
+                if mode == Sanitizer.MODE_RAW then
+                    return "/" .. rel
+                else
+                    return primary_books_dir .. "/" .. rel
+                end
+            end
+            return nil
+        end
+
+        local ok_books, bstats = ArchiverMgr.extractBooksDirect(archive_path, resolveBookDest, {
+            overwrite = options.overwrite_books or false,
+            on_progress = options.on_progress,
+            is_canceled = options.is_canceled,
+        })
+        if ok_books and type(bstats) == "table" then
+            books_restored = bstats.extracted or 0
+            books_skipped = bstats.skipped or 0
+        end
+    end
+
     -- 13. Clean up staging area
     RestoreEngine.removeDir(staging_dir)
 
@@ -672,6 +755,8 @@ function RestoreEngine.executeRestore(archive_path, options)
         mode = mode,
         stripped_keys = stripped_keys,
         reset_paths = reset_paths,
+        books_restored = books_restored,
+        books_skipped = books_skipped,
     }
 end
 

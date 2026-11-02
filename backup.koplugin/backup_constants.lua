@@ -130,6 +130,7 @@ Constants.COMPONENTS = {
     DOCSETTINGS = "docsettings",
     HISTORY = "history",
     DICTIONARIES = "dictionaries",
+    BOOKS = "books",
 }
 
 -- Default selection states for components when creating a backup
@@ -144,6 +145,66 @@ Constants.DEFAULT_COMPONENT_SELECTION = {
     [Constants.COMPONENTS.DOCSETTINGS] = false, -- Opt-in (can be thousands of files)
     [Constants.COMPONENTS.HISTORY] = true,
     [Constants.COMPONENTS.DICTIONARIES] = false, -- Opt-in (can be gigabytes)
+    [Constants.COMPONENTS.BOOKS] = false, -- Opt-in (can be hundreds of megabytes / gigabytes)
+}
+
+-- Book backup scope modes
+Constants.BOOK_BACKUP_MODES = {
+    IN_PROGRESS = "in_progress",
+    ALL = "all",
+    FOLDERS = "folders",
+}
+
+-- Book backup size thresholds & limits
+Constants.BOOK_LARGE_PAYLOAD_WARN_BYTES = 250 * 1024 * 1024 -- 250 MB confirmation warning
+Constants.DISK_SPACE_HEADROOM_BYTES = 32 * 1024 * 1024 -- 32 MB safety headroom
+
+-- Document file extensions supported for book backups (lower-cased)
+Constants.BOOK_EXTENSIONS = {
+    ["epub"] = true,
+    ["kepub"] = true,
+    ["pdf"] = true,
+    ["mobi"] = true,
+    ["azw"] = true,
+    ["azw3"] = true,
+    ["kfx"] = true,
+    ["fb2"] = true,
+    ["cbz"] = true,
+    ["cbr"] = true,
+    ["cb7"] = true,
+    ["cbt"] = true,
+    ["djvu"] = true,
+    ["djv"] = true,
+    ["txt"] = true,
+    ["md"] = true,
+    ["rtf"] = true,
+    ["html"] = true,
+    ["htm"] = true,
+    ["xhtml"] = true,
+    ["mhtml"] = true,
+    ["chm"] = true,
+    ["doc"] = true,
+    ["docx"] = true,
+    ["odt"] = true,
+    ["pdb"] = true,
+    ["prc"] = true,
+    ["oxps"] = true,
+    ["xps"] = true,
+}
+
+-- Document file extensions that are already compressed; use ZIP STORE to avoid wasted CPU
+Constants.PRECOMPRESSED_BOOK_EXTENSIONS = {
+    ["epub"] = true,
+    ["kepub"] = true,
+    ["cbz"] = true,
+    ["pdf"] = true,
+    ["mobi"] = true,
+    ["azw3"] = true,
+    ["kfx"] = true,
+    ["djvu"] = true,
+    ["djv"] = true,
+    ["docx"] = true,
+    ["odt"] = true,
 }
 
 -- Default configuration values for backup.koplugin settings
@@ -171,6 +232,11 @@ Constants.DEFAULT_SETTINGS = {
     manual_backup_selected_patches = nil,
     manual_backup_selected_fonts = nil,
     manual_backup_selected_dicts = nil,
+    manual_backup_book_mode = "in_progress", -- "in_progress", "all", or "folders"
+    manual_backup_selected_book_folders = nil, -- nil or map of folder_path -> true
+    auto_backup_book_mode = "in_progress",
+    auto_backup_selected_book_folders = nil,
+    delete_local_after_cloud_upload = false,
 }
 
 -- Scheduled backup interval presets (in seconds)
@@ -179,6 +245,13 @@ Constants.AUTO_BACKUP_INTERVALS = {
     WEEKLY = 604800,       -- 7 days
     TWO_WEEKS = 1209600,   -- 14 days
     MONTHLY = 2592000,     -- 30 days
+}
+
+-- Scheduled backup snooze duration presets (in seconds)
+Constants.AUTO_BACKUP_SNOOZE_DURATIONS = {
+    ONE_HOUR = 3600,       -- 1 hour
+    FOUR_HOURS = 14400,    -- 4 hours
+    ONE_DAY = 86400,       -- 1 day (24 hours)
 }
 
 -- Cloud storage providers (Phase 1: WebDAV, FTP, SFTP, Google Drive)
@@ -216,6 +289,9 @@ Constants.MANIFEST_FILE_NAME = "manifest.json"
 Constants.ARCHIVE_SIDECARS_PREFIX = "docsettings/sidecars"
 Constants.ARCHIVE_SIDECARS_ROOTS_PREFIX = "docsettings/sidecars_roots"
 Constants.ARCHIVE_SIDECARS_ABS_PREFIX = "docsettings/sidecars_abs"
+Constants.ARCHIVE_BOOKS_PREFIX = "books/primary"
+Constants.ARCHIVE_BOOKS_ROOTS_PREFIX = "books/roots"
+Constants.ARCHIVE_BOOKS_ABS_PREFIX = "books/abs"
 
 -- Directory names to prune/skip when scanning library folders for .sdr sidecars
 Constants.EXCLUDED_SCAN_DIRS = {

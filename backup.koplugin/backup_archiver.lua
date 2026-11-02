@@ -38,6 +38,25 @@ local function octal(val, len)
     return string.format("%0" .. (len - 1) .. "o\0", val or 0)
 end
 
+local function splitUstarPath(path)
+    path = path:gsub("^/+", "")
+    if #path <= 100 then
+        return path, ""
+    end
+    local min_prefix_len = math.max(1, #path - 100)
+    local max_prefix_len = math.min(155, #path - 1)
+    for i = max_prefix_len, min_prefix_len, -1 do
+        if path:sub(i + 1, i + 1) == "/" then
+            local prefix = path:sub(1, i)
+            local name = path:sub(i + 2)
+            if #name <= 100 and #prefix <= 155 then
+                return name, prefix
+            end
+        end
+    end
+    return path:sub(1, 100), ""
+end
+
 function TarWriter:open(filepath)
     self.filepath = filepath
     local f, err = io.open(filepath, "wb")
@@ -58,8 +77,8 @@ function TarWriter:addFileFromMemory(entry_path, content, mtime)
         header = header:sub(1, offset - 1) .. str .. header:sub(offset + #str)
     end
 
-    local path = entry_path:gsub("^/+", "")
-    put(1, path:sub(1, 100))                         -- name (100)
+    local name, prefix = splitUstarPath(entry_path)
+    put(1, name)                                     -- name (100)
     put(101, octal(420, 8))                          -- mode 0644 (8)
     put(109, octal(0, 8))                            -- uid (8)
     put(117, octal(0, 8))                            -- gid (8)
@@ -68,6 +87,9 @@ function TarWriter:addFileFromMemory(entry_path, content, mtime)
     put(157, "0")                                    -- typeflag: regular file (1)
     put(258, "ustar\0")                              -- magic (6)
     put(264, "00")                                   -- version (2)
+    if prefix and prefix ~= "" then
+        put(346, prefix)                             -- prefix (155)
+    end
 
     -- Calculate checksum (bytes 149-156 treated as spaces)
     put(149, "        ")
@@ -109,8 +131,8 @@ function TarWriter:addFileFromDisk(entry_path, disk_path, mtime, on_chunk, is_ca
         header = header:sub(1, offset - 1) .. str .. header:sub(offset + #str)
     end
 
-    local path = entry_path:gsub("^/+", "")
-    put(1, path:sub(1, 100))                         -- name (100)
+    local name, prefix = splitUstarPath(entry_path)
+    put(1, name)                                     -- name (100)
     put(101, octal(420, 8))                          -- mode 0644 (8)
     put(109, octal(0, 8))                            -- uid (8)
     put(117, octal(0, 8))                            -- gid (8)
@@ -119,6 +141,9 @@ function TarWriter:addFileFromDisk(entry_path, disk_path, mtime, on_chunk, is_ca
     put(157, "0")                                    -- typeflag: regular file (1)
     put(258, "ustar\0")                              -- magic (6)
     put(264, "00")                                   -- version (2)
+    if prefix and prefix ~= "" then
+        put(346, prefix)                             -- prefix (155)
+    end
 
     -- Calculate checksum (bytes 149-156 treated as spaces)
     put(149, "        ")
@@ -629,6 +654,301 @@ function ArchiverMgr.collectHistorySidecars(data_dir, books_dirs, seen_paths)
     return files
 end
 
+--- Checks if a file path is a supported book file based on extension.
+-- @param path string: file path or name
+-- @return boolean
+function ArchiverMgr.isBookFile(path)
+    if not path or path == "" then return false end
+    local ext = path:match("%.([^./\\]+)$")
+    if not ext then return false end
+    return Constants.BOOK_EXTENSIONS[ext:lower()] == true
+end
+
+--- Checks if a file path is an already compressed book format (e.g. .epub, .pdf, .cbz)
+-- @param path string: file path or name
+-- @return boolean
+function ArchiverMgr.isPrecompressedBook(path)
+    if not path or path == "" then return false end
+    local ext = path:match("%.([^./\\]+)$")
+    if not ext then return false end
+    return Constants.PRECOMPRESSED_BOOK_EXTENSIONS[ext:lower()] == true
+end
+
+--- Checks if a book has been marked complete or abandoned in its .sdr sidecar.
+-- Parses metadata.*.lua safely without executing arbitrary code.
+-- @param sdr_path string: path to book's .sdr directory
+-- @return boolean: true if complete or abandoned, false otherwise
+function ArchiverMgr.isBookFinishedOrAbandoned(sdr_path)
+    if not lfs or not lfs.attributes or lfs.attributes(sdr_path, "mode") ~= "directory" then
+        return false
+    end
+    for item in lfs.dir(sdr_path) do
+        if item:match("^metadata%..*%.lua$") then
+            local meta_path = sdr_path .. "/" .. item
+            local f = io.open(meta_path, "r")
+            if f then
+                local content = f:read(8192)
+                f:close()
+                if content then
+                    local status = content:match('["\']status["\']%s*%]?%s*=%s*["\']([^"\']+)["\']')
+                        or content:match('status%s*=%s*["\']([^"\']+)["\']')
+                    if status then
+                        status = status:lower()
+                        if status == "complete" or status == "abandoned" then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+--- Recursively scans a books directory for book files (.epub, .pdf, etc.).
+-- @param books_dir string: root library directory
+-- @param seen_paths table: map of disk_path -> true for deduplication
+-- @param exclude_dir string: optional directory to exclude (e.g. data_dir)
+-- @param archive_prefix string: prefix for archive paths (defaults to Constants.ARCHIVE_BOOKS_PREFIX)
+-- @param selected_folders table: optional set of allowed subfolder paths (for "folders" mode)
+-- @return table: array of { disk_path = "...", archive_path = "..." }
+function ArchiverMgr.scanBooksDirectory(books_dir, seen_paths, exclude_dir, archive_prefix, selected_folders)
+    local files = {}
+    seen_paths = seen_paths or {}
+    archive_prefix = archive_prefix or Constants.ARCHIVE_BOOKS_PREFIX
+    if not books_dir or books_dir == "" then return files end
+    if not lfs or not lfs.attributes or lfs.attributes(books_dir, "mode") ~= "directory" then return files end
+
+    local norm_books_dir = books_dir:gsub("[/\\]+$", "")
+    local norm_exclude_dir = exclude_dir and exclude_dir:gsub("[/\\]+$", "")
+
+    local function isFolderAllowed(rel_path)
+        if not selected_folders then return true end
+        if rel_path == "" then
+            return selected_folders[""] or selected_folders["."] or selected_folders["/"] or false
+        end
+        local norm_rel = rel_path:gsub("\\", "/")
+        if selected_folders[norm_rel] then return true end
+        local p = norm_rel
+        while p:find("/") do
+            p = p:match("^(.*)/[^/]+$")
+            if p and selected_folders[p] then return true end
+        end
+        return false
+    end
+
+    local function recurse(curr_dir, rel_path)
+        if norm_exclude_dir and curr_dir == norm_exclude_dir then
+            return
+        end
+        for item in lfs.dir(curr_dir) do
+            if item ~= "." and item ~= ".." then
+                local full = curr_dir .. "/" .. item
+                local mode = lfs.attributes(full, "mode")
+                if mode == "directory" then
+                    if not item:match("%.sdr$") and not (Constants.EXCLUDED_SCAN_DIRS and Constants.EXCLUDED_SCAN_DIRS[item]) and not ArchiverMgr.shouldExclude(item, full) then
+                        local next_rel = (rel_path ~= "") and (rel_path .. "/" .. item) or item
+                        recurse(full, next_rel)
+                    end
+                elseif mode == "file" then
+                    if ArchiverMgr.isBookFile(item) and not seen_paths[full] then
+                        if not selected_folders or isFolderAllowed(rel_path) then
+                            seen_paths[full] = true
+                            local rel_file = (rel_path ~= "") and (rel_path .. "/" .. item) or item
+                            table.insert(files, {
+                                disk_path = full,
+                                archive_path = archive_prefix .. "/" .. rel_file,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    recurse(norm_books_dir, "")
+    return files
+end
+
+--- Collects book files that are currently in progress (reading started, not complete or abandoned).
+-- Inspects .sdr directories in books_dirs and reading history.
+-- @param data_dir string: KOReader data directory
+-- @param books_dirs string|table: array or single path of books directories
+-- @param seen_paths table: map of disk_path -> true for deduplication
+-- @param exclude_dir string: optional directory to exclude
+-- @return table: array of { disk_path = "...", archive_path = "..." }
+function ArchiverMgr.scanInProgressBooks(data_dir, books_dirs, seen_paths, exclude_dir)
+    local files = {}
+    seen_paths = seen_paths or {}
+    local bdirs = {}
+    if type(books_dirs) == "table" then
+        for _, d in ipairs(books_dirs) do
+            if type(d) == "string" and d ~= "" then
+                table.insert(bdirs, (d:gsub("[/\\]+$", "")))
+            end
+        end
+    elseif type(books_dirs) == "string" and books_dirs ~= "" then
+        table.insert(bdirs, (books_dirs:gsub("[/\\]+$", "")))
+    end
+
+    local candidate_books = {}
+
+    -- 1. Scan books_dirs for .sdr directories and check if not complete/abandoned
+    for _, bdir in ipairs(bdirs) do
+        if lfs and lfs.attributes and lfs.attributes(bdir, "mode") == "directory" then
+            local function scanSdrs(curr_dir, rel_path)
+                if exclude_dir and curr_dir == exclude_dir:gsub("[/\\]+$", "") then return end
+                for item in lfs.dir(curr_dir) do
+                    if item ~= "." and item ~= ".." then
+                        local full = curr_dir .. "/" .. item
+                        local mode = lfs.attributes(full, "mode")
+                        if mode == "directory" then
+                            if item:match("%.sdr$") then
+                                if not ArchiverMgr.isBookFinishedOrAbandoned(full) then
+                                    local stem = full:gsub("%.sdr$", "")
+                                    local book_file = nil
+                                    if lfs.attributes(stem, "mode") == "file" and ArchiverMgr.isBookFile(stem) then
+                                        book_file = stem
+                                    else
+                                        for ext, _ in pairs(Constants.BOOK_EXTENSIONS) do
+                                            local candidate = stem .. "." .. ext
+                                            if lfs.attributes(candidate, "mode") == "file" then
+                                                book_file = candidate
+                                                break
+                                            end
+                                        end
+                                    end
+                                    if book_file and not seen_paths[book_file] then
+                                        table.insert(candidate_books, book_file)
+                                    end
+                                end
+                            elseif not (Constants.EXCLUDED_SCAN_DIRS and Constants.EXCLUDED_SCAN_DIRS[item]) and not ArchiverMgr.shouldExclude(item, full) then
+                                local next_rel = (rel_path ~= "") and (rel_path .. "/" .. item) or item
+                                scanSdrs(full, next_rel)
+                            end
+                        end
+                    end
+                end
+            end
+            scanSdrs(bdir, "")
+        end
+    end
+
+    -- 2. Inspect history for recently read books
+    local hist_books = {}
+    if package.loaded["readhistory"] and type(package.loaded["readhistory"].hist) == "table" then
+        for _, entry in ipairs(package.loaded["readhistory"].hist) do
+            if entry and entry.file and entry.file ~= "" then
+                table.insert(hist_books, entry.file)
+            end
+        end
+    end
+    if #hist_books == 0 and data_dir then
+        local hist_path = data_dir .. "/history.lua"
+        if lfs and lfs.attributes and lfs.attributes(hist_path, "mode") == "file" then
+            local ok, hist_data = pcall(dofile, hist_path)
+            if ok and type(hist_data) == "table" then
+                for _, entry in ipairs(hist_data) do
+                    if entry and entry.file and entry.file ~= "" then
+                        table.insert(hist_books, entry.file)
+                    end
+                end
+            end
+        end
+    end
+
+    for _, doc_path in ipairs(hist_books) do
+        if lfs and lfs.attributes and lfs.attributes(doc_path, "mode") == "file" and ArchiverMgr.isBookFile(doc_path) then
+            local doc_base = doc_path:match("^(.*)%.[^./\\]+$") or doc_path
+            local sdr_dir = doc_base .. ".sdr"
+            if not ArchiverMgr.isBookFinishedOrAbandoned(sdr_dir) then
+                if not seen_paths[doc_path] then
+                    table.insert(candidate_books, doc_path)
+                end
+            end
+        end
+    end
+
+    -- Map candidate books to archive paths
+    for _, book_path in ipairs(candidate_books) do
+        if not seen_paths[book_path] then
+            seen_paths[book_path] = true
+            local archive_path = nil
+            for idx, norm_books_dir in ipairs(bdirs) do
+                if book_path:sub(1, #norm_books_dir) == norm_books_dir and
+                   (book_path:sub(#norm_books_dir + 1, #norm_books_dir + 1) == "/" or
+                    book_path:sub(#norm_books_dir + 1, #norm_books_dir + 1) == "\\") then
+                    local rel = book_path:sub(#norm_books_dir + 1):gsub("^[/\\]+", "")
+                    if idx == 1 then
+                        archive_path = Constants.ARCHIVE_BOOKS_PREFIX .. "/" .. rel
+                    else
+                        archive_path = Constants.ARCHIVE_BOOKS_ROOTS_PREFIX .. "/" .. idx .. "/" .. rel
+                    end
+                    break
+                end
+            end
+            if not archive_path then
+                local clean_abs = book_path:gsub("^[/\\]+", ""):gsub("^[A-Za-z]:[/\\]", "")
+                archive_path = Constants.ARCHIVE_BOOKS_ABS_PREFIX .. "/" .. clean_abs
+            end
+            table.insert(files, {
+                disk_path = book_path,
+                archive_path = archive_path,
+            })
+        end
+    end
+
+    return files
+end
+
+--- Computes a summary of book files to be backed up based on the selected mode.
+-- @param data_dir string: KOReader data directory
+-- @param books_dirs string|table: array or single path of books directories
+-- @param exclude_dir string: optional directory to exclude
+-- @param options table: { book_mode = "in_progress"|"all"|"folders", selected_folders = table }
+-- @return table: { count = number, total_size = number, mode = string, files = table }
+function ArchiverMgr.getBooksSummary(data_dir, books_dirs, exclude_dir, options)
+    options = options or {}
+    local mode = options.book_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS
+    local bdirs = books_dirs or ArchiverMgr.getEffectiveBooksDirs()
+    if type(bdirs) == "string" then bdirs = { bdirs } end
+
+    local seen = {}
+    local files = {}
+    if mode == Constants.BOOK_BACKUP_MODES.IN_PROGRESS then
+        files = ArchiverMgr.scanInProgressBooks(data_dir, bdirs, seen, exclude_dir)
+    elseif mode == Constants.BOOK_BACKUP_MODES.ALL then
+        for idx, bdir in ipairs(bdirs) do
+            local prefix = (idx == 1) and Constants.ARCHIVE_BOOKS_PREFIX or (Constants.ARCHIVE_BOOKS_ROOTS_PREFIX .. "/" .. idx)
+            local b_files = ArchiverMgr.scanBooksDirectory(bdir, seen, exclude_dir, prefix)
+            for _, f in ipairs(b_files) do table.insert(files, f) end
+        end
+    elseif mode == Constants.BOOK_BACKUP_MODES.FOLDERS then
+        for idx, bdir in ipairs(bdirs) do
+            local prefix = (idx == 1) and Constants.ARCHIVE_BOOKS_PREFIX or (Constants.ARCHIVE_BOOKS_ROOTS_PREFIX .. "/" .. idx)
+            local b_files = ArchiverMgr.scanBooksDirectory(bdir, seen, exclude_dir, prefix, options.selected_folders)
+            for _, f in ipairs(b_files) do table.insert(files, f) end
+        end
+    end
+
+    local total_size = 0
+    for _, f in ipairs(files) do
+        if lfs and lfs.attributes then
+            local attr = lfs.attributes(f.disk_path)
+            if attr and attr.size then
+                total_size = total_size + attr.size
+            end
+        end
+    end
+
+    return {
+        count = #files,
+        total_size = total_size,
+        mode = mode,
+        files = files,
+    }
+end
+
 --- Creates an archive writer.
 -- Prefers native libarchive Writer, falls back to TarWriter for .tar.
 function ArchiverMgr.createWriter(filepath, format)
@@ -750,8 +1070,21 @@ function ArchiverMgr.createWriter(filepath, format)
                     end
                     mtime = mtime or os.time()
 
+                    local is_precomp = ArchiverMgr.isPrecompressedBook(disk_path)
+                    if type(self.writer.setZipCompression) == "function" then
+                        pcall(self.writer.setZipCompression, self.writer, is_precomp and "store" or "deflate")
+                    end
+
                     local libarchive = cached_libarchive or (self.writer and self.writer.libarchive)
                     if libarchive and self.writer and self.writer.archive then
+                        if libarchive.archive_write_zip_set_compression_store and libarchive.archive_write_zip_set_compression_deflate then
+                            if is_precomp then
+                                pcall(libarchive.archive_write_zip_set_compression_store, self.writer.archive)
+                            else
+                                pcall(libarchive.archive_write_zip_set_compression_deflate, self.writer.archive)
+                            end
+                        end
+
                         local entry = libarchive.archive_entry_new()
                         libarchive.archive_entry_set_pathname(entry, entry_path)
                         libarchive.archive_entry_set_size(entry, size)
@@ -1018,6 +1351,23 @@ function ArchiverMgr.createBackup(options)
             end
         end
 
+        -- 10. Book Files
+        local books_summary = nil
+        if components[Constants.COMPONENTS.BOOKS] then
+            local b_summary = ArchiverMgr.getBooksSummary(data_dir, books_dirs, nil, {
+                book_mode = options.book_mode,
+                selected_folders = options.selected_folders,
+            })
+            books_summary = {
+                count = b_summary.count,
+                total_size = b_summary.total_size,
+                mode = b_summary.mode,
+            }
+            for _, bf in ipairs(b_summary.files) do
+                collectDiskFile(bf.archive_path, bf.disk_path)
+            end
+        end
+
         local total_files = #pending_entries
         local current_files = 0
         local current_bytes = 0
@@ -1110,6 +1460,7 @@ function ArchiverMgr.createBackup(options)
             dictionaries = d_list,
             books_dir = books_dir,
             books_dirs = books_dirs,
+            books_summary = books_summary,
         }
         writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
         writer:close()
@@ -1165,6 +1516,10 @@ function TarReader:open(filepath)
         if not header or #header < 512 then break end
         if header == string.rep("\0", 512) then break end
         local name = header:sub(1, 100):match("^([^%z]+)")
+        local prefix = header:sub(346, 500):match("^([^%z]+)")
+        if prefix and prefix ~= "" and name then
+            name = prefix .. "/" .. name
+        end
         local size_oct = header:sub(125, 136):match("(%d+)")
         local size = size_oct and tonumber(size_oct, 8) or 0
         local typeflag = header:sub(157, 157)
@@ -1207,12 +1562,33 @@ function TarReader:extractToMemory(path)
 end
 
 function TarReader:extractToPath(path, dest_path)
-    local data = self:extractToMemory(path)
-    if not data then return false, "Entry not found: " .. tostring(path) end
-    local f = io.open(dest_path, "wb")
-    if not f then return false, "Cannot write to " .. tostring(dest_path) end
-    f:write(data)
-    f:close()
+    local target_entry = nil
+    for _, e in ipairs(self.entries) do
+        if e.path == path or e.path == path:gsub("^%./", "") then
+            target_entry = e
+            break
+        end
+    end
+    if not target_entry then return false, "Entry not found: " .. tostring(path) end
+    local f_in = io.open(self.filepath, "rb")
+    if not f_in then return false, "Cannot open " .. tostring(self.filepath) end
+    f_in:seek("set", target_entry.offset)
+    local f_out = io.open(dest_path, "wb")
+    if not f_out then
+        f_in:close()
+        return false, "Cannot write to " .. tostring(dest_path)
+    end
+    local remaining = target_entry.size
+    local CHUNK_SIZE = 65536
+    while remaining > 0 do
+        local to_read = math.min(CHUNK_SIZE, remaining)
+        local chunk = f_in:read(to_read)
+        if not chunk or #chunk == 0 then break end
+        f_out:write(chunk)
+        remaining = remaining - #chunk
+    end
+    f_in:close()
+    f_out:close()
     return true
 end
 
@@ -1267,8 +1643,9 @@ end
 -- @param dest_dir string
 -- @param on_progress function: optional callback(current, total, filename)
 -- @param is_canceled function: optional cancellation check function() -> boolean
+-- @param filter_fn function: optional filter(entry_path) -> boolean (if false, entry is skipped)
 -- @return boolean, string: success, error_message
-function ArchiverMgr.extractArchive(archive_path, dest_dir, on_progress, is_canceled)
+function ArchiverMgr.extractArchive(archive_path, dest_dir, on_progress, is_canceled, filter_fn)
     local reader, err = ArchiverMgr.createReader(archive_path)
     if not reader then return false, err end
 
@@ -1282,7 +1659,9 @@ function ArchiverMgr.extractArchive(archive_path, dest_dir, on_progress, is_canc
             reader:close()
             return false, "canceled"
         end
-        table.insert(entries, entry.path)
+        if not filter_fn or filter_fn(entry.path) then
+            table.insert(entries, entry.path)
+        end
     end
 
     local total = #entries
@@ -1319,5 +1698,143 @@ function ArchiverMgr.extractArchive(archive_path, dest_dir, on_progress, is_canc
     reader:close()
     return true
 end
+
+--- Inspects book entries in an archive without full extraction.
+-- @param archive_path string
+-- @param resolve_dest_fn function: maps archive_path -> disk_path
+-- @return table: { count = number, total_size = number, conflicts = number, new_count = number, books = table }
+function ArchiverMgr.inspectBooksInArchive(archive_path, resolve_dest_fn)
+    local reader, err = ArchiverMgr.createReader(archive_path)
+    if not reader then return nil, err end
+
+    local books = {}
+    local total_size = 0
+    local conflicts = 0
+    local new_count = 0
+
+    for entry in reader:iterate() do
+        local path = entry.path or ""
+        if path:match("^books/") then
+            local sz = entry.size or 0
+            total_size = total_size + sz
+            local dest = resolve_dest_fn and resolve_dest_fn(path)
+            local exists = false
+            if dest and lfs and lfs.attributes then
+                local attr = lfs.attributes(dest)
+                if attr and attr.mode == "file" and attr.size and attr.size > 0 then
+                    exists = true
+                end
+            end
+            if exists then
+                conflicts = conflicts + 1
+            else
+                new_count = new_count + 1
+            end
+            table.insert(books, {
+                archive_path = path,
+                size = sz,
+                dest_path = dest,
+                exists = exists,
+            })
+        end
+    end
+    reader:close()
+
+    return {
+        count = #books,
+        total_size = total_size,
+        conflicts = conflicts,
+        new_count = new_count,
+        books = books,
+    }
+end
+
+--- Extracts book entries directly to their destination paths without using staging.
+-- Reads directly in 64 KB chunks to preserve memory on ARM e-readers.
+-- @param archive_path string
+-- @param resolve_dest_fn function: maps archive_path -> disk_path
+-- @param opts table: { overwrite = boolean, on_progress = function, is_canceled = function }
+-- @return boolean, table|string: success, stats or error message
+function ArchiverMgr.extractBooksDirect(archive_path, resolve_dest_fn, opts)
+    opts = opts or {}
+    local reader, err = ArchiverMgr.createReader(archive_path)
+    if not reader then return false, err end
+
+    local util = require("util")
+    local on_progress = opts.on_progress
+    local is_canceled = opts.is_canceled
+    local overwrite = (opts.overwrite == true or opts.overwrite_books == true)
+
+    local book_entries = {}
+    for entry in reader:iterate() do
+        if is_canceled and is_canceled() then
+            reader:close()
+            return false, "canceled"
+        end
+        local p = entry.path or ""
+        if p:match("^books/") then
+            table.insert(book_entries, entry)
+        end
+    end
+
+    local total = #book_entries
+    local extracted_count = 0
+    local skipped_count = 0
+
+    for idx, entry in ipairs(book_entries) do
+        if is_canceled and is_canceled() then
+            reader:close()
+            return false, "canceled"
+        end
+
+        local target_file = resolve_dest_fn and resolve_dest_fn(entry.path)
+        if target_file then
+            local should_extract = true
+            if not overwrite and lfs and lfs.attributes then
+                local attr = lfs.attributes(target_file)
+                if attr and attr.mode == "file" and attr.size and attr.size > 0 then
+                    should_extract = false
+                end
+            end
+
+            if should_extract then
+                local parent = target_file:match("^(.*)[/\\][^/\\]+$")
+                if parent then util.makePath(parent) end
+
+                local ok, ext_err = reader:extractToPath(entry.path, target_file)
+                if not ok then
+                    local data = reader:extractToMemory(entry.path)
+                    if data then
+                        local f = io.open(target_file, "wb")
+                        if f then
+                            f:write(data)
+                            f:close()
+                            ok = true
+                        end
+                    end
+                end
+                if ok then
+                    extracted_count = extracted_count + 1
+                end
+            else
+                skipped_count = skipped_count + 1
+            end
+        end
+
+        if on_progress then
+            pcall(on_progress, idx, total, entry.path)
+        end
+    end
+
+    reader:close()
+    return true, {
+        total = total,
+        extracted = extracted_count,
+        skipped = skipped_count,
+    }
+end
+
+ArchiverMgr.TarWriter = TarWriter
+ArchiverMgr.TarReader = TarReader
 
 return ArchiverMgr

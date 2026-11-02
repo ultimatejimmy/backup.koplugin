@@ -187,7 +187,7 @@ local function doRequest(req)
         prev_total = socketutil.total_timeout
         local block = 30
         local total_bytes = req.total_bytes or req.total_expected or (req.body and #req.body) or 0
-        local total = math.max(60, math.min(600, 60 + math.ceil(total_bytes / 50000)))
+        local total = math.max(60, math.min(7200, 60 + math.ceil(total_bytes / 50000)))
         pcall(function()
             socketutil:set_timeout(block, total)
         end)

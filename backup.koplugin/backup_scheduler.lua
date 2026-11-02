@@ -19,6 +19,9 @@ if not ok_ui or not UIManager then UIManager = _G.UIManager end
 local ok_confirm, ConfirmBox = pcall(require, "ui/widget/confirmbox")
 if not ok_confirm or not ConfirmBox then ConfirmBox = _G.ConfirmBox end
 
+local ok_bd, ButtonDialog = pcall(require, "ui/widget/buttondialog")
+if not ok_bd or not ButtonDialog then ButtonDialog = _G.ButtonDialog end
+
 local ok_info, InfoMessage = pcall(require, "ui/widget/infomessage")
 if not ok_info or not InfoMessage then InfoMessage = _G.InfoMessage end
 
@@ -145,12 +148,119 @@ end
 -- @param seconds number: optional snooze duration in seconds (defaults to 24 hours / 86400s)
 function BackupScheduler.snooze(seconds)
     local s = BackupScheduler.getSettings()
-    seconds = seconds or 86400 -- 24 hours
+    local default_snooze = (Constants.AUTO_BACKUP_SNOOZE_DURATIONS and Constants.AUTO_BACKUP_SNOOZE_DURATIONS.ONE_DAY) or 86400
+    seconds = seconds or default_snooze
     s.auto_backup_snoozed_until = os.time() + seconds
     BackupScheduler.saveSettings()
+    BackupScheduler.cancelGracePeriodTimer()
+
+    -- If KOReader is actively running, schedule a check when snooze expires
+    if s.auto_backup_enabled and UIManager and UIManager.scheduleIn then
+        local grace = s.auto_backup_grace_period or 150
+        local delay = seconds + grace
+        if delay > 0 and delay <= 90000 then
+            local action
+            action = function()
+                BackupScheduler._timer_action = nil
+                if BackupScheduler.isDue() then
+                    BackupScheduler.showReminderDialog()
+                end
+            end
+            BackupScheduler._timer_action = action
+            UIManager:scheduleIn(delay, action)
+        end
+    end
 end
 
---- Displays the 3-action reminder dialog (Backup Now, Later, Open Settings).
+--- Displays the Snooze Options dialog (1 Hour, 4 Hours, 1 Day, Back).
+-- @param on_back_cb function: callback to return to the reminder dialog if user taps Back
+function BackupScheduler.showSnoozeDialog(on_back_cb)
+    local default_snooze = (Constants.AUTO_BACKUP_SNOOZE_DURATIONS and Constants.AUTO_BACKUP_SNOOZE_DURATIONS.ONE_DAY) or 86400
+    if not ButtonDialog or not UIManager then
+        BackupScheduler.snooze(default_snooze)
+        return
+    end
+
+    local dialog
+    local function closeDlg()
+        if dialog then
+            local d = dialog
+            dialog = nil
+            UIManager:close(d)
+        end
+    end
+
+    local function applySnooze(seconds, label)
+        closeDlg()
+        BackupScheduler.snooze(seconds)
+        if InfoMessage and UIManager then
+            UIManager:show(InfoMessage:new{
+                text = string.format(_("Backup reminder snoozed for %s."), label),
+                timeout = 3,
+            })
+        end
+    end
+
+    local durations = Constants.AUTO_BACKUP_SNOOZE_DURATIONS or {
+        ONE_HOUR = 3600,
+        FOUR_HOURS = 14400,
+        ONE_DAY = 86400,
+    }
+
+    local buttons = {
+        {
+            {
+                text = _("1 Hour"),
+                callback = function()
+                    applySnooze(durations.ONE_HOUR, _("1 hour"))
+                end,
+            },
+        },
+        {
+            {
+                text = _("4 Hours"),
+                callback = function()
+                    applySnooze(durations.FOUR_HOURS, _("4 hours"))
+                end,
+            },
+        },
+        {
+            {
+                text = _("1 Day"),
+                callback = function()
+                    applySnooze(durations.ONE_DAY, _("1 day"))
+                end,
+            },
+        },
+        {
+            {
+                text = _("Back"),
+                callback = function()
+                    closeDlg()
+                    if on_back_cb then
+                        if UIManager and UIManager.nextTick then
+                            UIManager:nextTick(on_back_cb)
+                        else
+                            on_back_cb()
+                        end
+                    end
+                end,
+            },
+        },
+    }
+
+    dialog = ButtonDialog:new{
+        title = _("Snooze Reminder"),
+        buttons = buttons,
+        tap_close_callback = function()
+            closeDlg()
+            BackupScheduler.snooze(default_snooze)
+        end,
+    }
+    UIManager:show(dialog)
+end
+
+--- Displays the 3-action reminder dialog (Backup Now, Snooze, Open Settings).
 -- @param on_settings_cb function: callback to open scheduled backup settings
 function BackupScheduler.showReminderDialog(on_settings_cb)
     if not ConfirmBox or not UIManager then return end
@@ -161,9 +271,9 @@ function BackupScheduler.showReminderDialog(on_settings_cb)
     local confirm
     confirm = ConfirmBox:new{
         title = _("Backup Reminder"),
-        text = string.format(_("Your scheduled backup is due.\nLast backup: %s\n\nWould you like to back up your device now?"), last_str),
+        text = string.format(_("Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"), last_str),
         ok_text = _("Backup Now"),
-        cancel_text = _("Later"),
+        cancel_text = _("Snooze"),
         other_buttons = {
             {
                 {
@@ -187,7 +297,9 @@ function BackupScheduler.showReminderDialog(on_settings_cb)
         end,
         cancel_callback = function()
             BackupScheduler._active_reminder_dialog = nil
-            BackupScheduler.snooze()
+            BackupScheduler.showSnoozeDialog(function()
+                BackupScheduler.showReminderDialog(on_settings_cb)
+            end)
         end,
     }
 
@@ -265,6 +377,8 @@ function BackupScheduler.executeQuickBackup(opts, on_finish_cb)
             selected_patches = selected_patches,
             selected_fonts = selected_fonts,
             selected_dictionaries = selected_dicts,
+            book_mode = s.book_backup_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS,
+            selected_folders = s.selected_book_folders,
             backup_name = archive_name,
             data_dir = data_dir,
             books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
@@ -333,7 +447,10 @@ function BackupScheduler.executeQuickBackup(opts, on_finish_cb)
                     BackupUI.showCloudUploadDialog(full_archive_path, on_finish_cb)
                 end)
             else
-                Cloud.upload(full_archive_path, {}, function()
+                Cloud.upload(full_archive_path, {}, function(ok_up)
+                    if ok_up and s.delete_local_after_cloud_upload then
+                        pcall(os.remove, full_archive_path)
+                    end
                     showResultInfo(string.format(_("Scheduled backup created and uploaded to %s!\n\nFile: %s\nSize: %s"),
                         Cloud.getProviderLabel(s.cloud_provider), filename, sz_str), 5, on_finish_cb)
                 end)

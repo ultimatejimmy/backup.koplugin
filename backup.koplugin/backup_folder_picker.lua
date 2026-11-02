@@ -366,7 +366,31 @@ function BackupFolderPicker.getParentPath(path)
     return parent
 end
 
-function BackupFolderPicker.scanDirectory(path)
+function BackupFolderPicker.resolveShowHidden(options, path)
+    if options and options.show_hidden ~= nil then
+        return options.show_hidden == true
+    end
+    local ok_ui, BackupUI = pcall(require, "backup_ui")
+    local s = (ok_ui and BackupUI and BackupUI.getPluginSettings and BackupUI.getPluginSettings()) or {}
+    if s.folder_picker_show_hidden ~= nil then
+        return s.folder_picker_show_hidden == true
+    end
+    if _G.G_reader_settings and type(_G.G_reader_settings.isTrue) == "function" then
+        if _G.G_reader_settings:isTrue("show_hidden") then
+            return true
+        end
+    elseif _G.G_reader_settings and type(_G.G_reader_settings.readSetting) == "function" then
+        if _G.G_reader_settings:readSetting("show_hidden") == true then
+            return true
+        end
+    end
+    if path and (path:find("/%.[^/]") or path:match("^%.[^/]")) then
+        return true
+    end
+    return false
+end
+
+function BackupFolderPicker.scanDirectory(path, show_hidden)
     local subdirs = {}
     local backup_count = 0
     local lfs = getLfs()
@@ -377,7 +401,7 @@ function BackupFolderPicker.scanDirectory(path)
 
     pcall(function()
         for entry in lfs.dir(path) do
-            if entry ~= "." and entry ~= ".." and not entry:match("^%.") then
+            if entry ~= "." and entry ~= ".." and (show_hidden or not entry:match("^%.")) then
                 local full_path = (path == "/" and "/" .. entry) or (path .. "/" .. entry)
                 local ok_attr, attr = pcall(lfs.attributes, full_path)
                 if ok_attr and attr and attr.mode == "directory" then
@@ -405,9 +429,25 @@ end
 
 function BackupFolderPicker.show(options)
     options = options or {}
-    local title_text = options.title or _("Select Backup Folder")
+    local multi_select = options.multi_select == true
+    local title_text = options.title or (multi_select and _("Select Book Folders") or _("Select Backup Folder"))
     local current_path = options.initial_path
     local current_page = 1
+
+    local selected_folders = {}
+    if multi_select and type(options.selected_folders) == "table" then
+        for k, v in pairs(options.selected_folders) do
+            if v then selected_folders[k] = true end
+        end
+    end
+
+    local function countSelected()
+        local n = 0
+        for _, v in pairs(selected_folders) do
+            if v then n = n + 1 end
+        end
+        return n
+    end
 
     if not current_path or current_path == "" then
         local ok_ds, DataStorage = pcall(require, "datastorage")
@@ -442,6 +482,8 @@ function BackupFolderPicker.show(options)
     local on_confirm = options.on_confirm
     local on_cancel = options.on_cancel
 
+    local show_hidden = BackupFolderPicker.resolveShowHidden(options, current_path)
+
     local sw = Device.screen:getWidth()
     local sh = Device.screen:getHeight()
     local dialog_w = math.min(sw - sc(20), sc(460))
@@ -463,7 +505,7 @@ function BackupFolderPicker.show(options)
     end
 
     local function confirmPicker()
-        local chosen = current_path
+        local chosen = multi_select and selected_folders or current_path
         if overlay then
             local ov = overlay
             overlay = nil
@@ -587,7 +629,7 @@ function BackupFolderPicker.show(options)
             local close_h = (available_h >= sc(650)) and sc(38) or ((available_h >= sc(520)) and sc(34) or sc(30))
             local row_pad_v = (available_h >= sc(650)) and sc(6) or sc(4)
 
-            local subdirs, backup_count = BackupFolderPicker.scanDirectory(current_path)
+            local subdirs, backup_count = BackupFolderPicker.scanDirectory(current_path, show_hidden)
             local parent_path = BackupFolderPicker.getParentPath(current_path)
 
             -- Calculate items per page
@@ -674,11 +716,66 @@ function BackupFolderPicker.show(options)
                 fgcolor = theme.color_label_dim,
             }
 
+            local hidden_icon_file = show_hidden and "check-square.svg" or "square.svg"
+            local hidden_icon = ImageWidget:new{
+                file = getAssetPath(hidden_icon_file),
+                width = sc(16),
+                height = sc(16),
+                scale_factor = 0,
+                is_icon = true,
+                alpha = true,
+            }
+            local hidden_label = TextWidget:new{
+                text = _("Hidden"),
+                face = Font:getFace("cfont", subtext_font_size),
+                bold = true,
+                fgcolor = Blitbuffer.COLOR_BLACK,
+            }
+            local hidden_hg = HorizontalGroup:new{
+                align = "center",
+                hidden_icon,
+                HorizontalSpan:new{ width = sc(4) },
+                hidden_label,
+            }
+            local hidden_frame = FrameContainer:new{
+                padding = sc(2),
+                padding_h = sc(6),
+                bordersize = sc(1),
+                radius = sc(3),
+                color = Blitbuffer.COLOR_DARK_GRAY,
+                background = Blitbuffer.COLOR_WHITE,
+                hidden_hg,
+            }
+            local hidden_btn = make_row_item(hidden_frame, function()
+                show_hidden = not show_hidden
+                local ok_ui, BackupUI = pcall(require, "backup_ui")
+                if ok_ui and BackupUI and BackupUI.getPluginSettings and BackupUI.savePluginSettings then
+                    local s = BackupUI.getPluginSettings()
+                    s.folder_picker_show_hidden = show_hidden
+                    BackupUI.savePluginSettings()
+                end
+                refresh()
+            end)
+
+            local count_sz = count_label.getSize and count_label:getSize()
+            local count_w = (count_sz and count_sz.w) or (#count_text * 7)
+            local hidden_sz = hidden_btn.getSize and hidden_btn:getSize()
+            local hidden_w = (hidden_sz and hidden_sz.w) or sc(70)
+            local subbar_avail_w = inner_w - sc(16)
+            local subbar_span_w = math.max(sc(6), subbar_avail_w - count_w - hidden_w)
+
+            local subbar_hg = HorizontalGroup:new{
+                align = "center",
+                count_label,
+                HorizontalSpan:new{ width = subbar_span_w },
+                hidden_btn,
+            }
+
             local path_header_vg = VerticalGroup:new{
                 align = "left",
                 path_label,
-                VerticalSpan:new{ width = sc(2) },
-                count_label,
+                VerticalSpan:new{ width = sc(3) },
+                subbar_hg,
             }
 
             local path_header_frame = FrameContainer:new{
@@ -757,6 +854,51 @@ function BackupFolderPicker.show(options)
                 })
             end
 
+            -- Current Directory Selection Row (in multi_select mode)
+            if multi_select then
+                local is_curr_sel = selected_folders[current_path] == true
+                local curr_chk_icon = ImageWidget:new{
+                    file = getAssetPath(is_curr_sel and "check-square.svg" or "square.svg"),
+                    width = sc(22),
+                    height = sc(22),
+                    scale_factor = 0,
+                    is_icon = true,
+                    alpha = true,
+                }
+                local curr_title = TextWidget:new{
+                    text = _("[Include books directly in this folder]"),
+                    face = Font:getFace("cfont", ui_font_size),
+                    bold = true,
+                    fgcolor = Blitbuffer.COLOR_BLACK,
+                }
+                local curr_hg = HorizontalGroup:new{
+                    align = "center",
+                    curr_chk_icon,
+                    HorizontalSpan:new{ width = sc(8) },
+                    curr_title,
+                }
+                local curr_frame = FrameContainer:new{
+                    padding = row_pad_v,
+                    padding_left = sc(6),
+                    padding_right = sc(6),
+                    bordersize = 0,
+                    width = inner_w,
+                    curr_hg,
+                }
+                table.insert(content_vg, make_row_item(curr_frame, function()
+                    if selected_folders[current_path] then
+                        selected_folders[current_path] = nil
+                    else
+                        selected_folders[current_path] = true
+                    end
+                    refresh()
+                end))
+                table.insert(content_vg, LineWidget:new{
+                    dimen = Geom:new{ w = inner_w, h = Size.line.thin },
+                    background = Blitbuffer.COLOR_LIGHT_GRAY,
+                })
+            end
+
             -- Paginated Folder List
             if total_items == 0 then
                 local empty_label = TextBoxWidget:new{
@@ -782,69 +924,177 @@ function BackupFolderPicker.show(options)
 
                 for i = start_idx, end_idx do
                     local subdir = subdirs[i]
-                    local chev_reserved = sc(30)
-                    local max_name_w = inner_w - sc(16) - chev_reserved
-                    local name_face = Font:getFace("cfont", ui_font_size)
-                    local formatted_name = formatTwoLinesMax(subdir.name, max_name_w, name_face, true)
+                    if multi_select then
+                        local is_sel = selected_folders[subdir.path] == true
+                        local chk_icon = ImageWidget:new{
+                            file = getAssetPath(is_sel and "check-square.svg" or "square.svg"),
+                            width = sc(22),
+                            height = sc(22),
+                            scale_factor = 0,
+                            is_icon = true,
+                            alpha = true,
+                        }
+                        local chk_frame = FrameContainer:new{
+                            padding = sc(4),
+                            padding_right = sc(8),
+                            bordersize = 0,
+                            chk_icon,
+                        }
+                        local chk_btn = make_row_item(chk_frame, function()
+                            if selected_folders[subdir.path] then
+                                selected_folders[subdir.path] = nil
+                            else
+                                selected_folders[subdir.path] = true
+                            end
+                            refresh()
+                        end)
 
-                    local name_w = TextBoxWidget:new{
-                        text = formatted_name,
-                        face = name_face,
-                        bold = true,
-                        fgcolor = Blitbuffer.COLOR_BLACK,
-                        width = max_name_w,
-                    }
+                        local chk_w = sc(32)
+                        local chev_reserved = sc(30)
+                        local max_name_w = inner_w - sc(16) - chk_w - chev_reserved
+                        local name_face = Font:getFace("cfont", ui_font_size)
+                        local formatted_name = formatTwoLinesMax(subdir.name, max_name_w, name_face, true)
 
-                    local info_w = TextWidget:new{
-                        text = _("Folder"),
-                        face = Font:getFace("cfont", subtext_font_size),
-                        fgcolor = theme.color_label_dim,
-                    }
+                        local name_w = TextBoxWidget:new{
+                            text = formatted_name,
+                            face = name_face,
+                            bold = true,
+                            fgcolor = Blitbuffer.COLOR_BLACK,
+                            width = max_name_w,
+                        }
 
-                    local text_col = VerticalGroup:new{
-                        align = "left",
-                        name_w,
-                        VerticalSpan:new{ width = sc(1) },
-                        info_w,
-                    }
+                        local info_w = TextWidget:new{
+                            text = is_sel and _("Selected Folder") or _("Folder"),
+                            face = Font:getFace("cfont", subtext_font_size),
+                            fgcolor = is_sel and Blitbuffer.COLOR_BLACK or theme.color_label_dim,
+                        }
 
-                    local chevron_w = ImageWidget:new{
-                        file = getAssetPath("chevron-right.svg"),
-                        width = sc(20),
-                        height = sc(20),
-                        scale_factor = 0,
-                        is_icon = true,
-                        alpha = true,
-                    }
+                        local text_col = VerticalGroup:new{
+                            align = "left",
+                            name_w,
+                            VerticalSpan:new{ width = sc(1) },
+                            info_w,
+                        }
 
-                    local left_sz = text_col.getSize and text_col:getSize()
-                    local left_w = (left_sz and left_sz.w) or sc(100)
-                    local chev_sz = chevron_w.getSize and chevron_w:getSize()
-                    local chev_w = (chev_sz and chev_sz.w) or sc(20)
-                    local avail_row_w = inner_w - sc(16)
-                    local span_w = math.max(sc(6), avail_row_w - left_w - chev_w)
+                        local chevron_w = ImageWidget:new{
+                            file = getAssetPath("chevron-right.svg"),
+                            width = sc(20),
+                            height = sc(20),
+                            scale_factor = 0,
+                            is_icon = true,
+                            alpha = true,
+                        }
 
-                    local row_hg = HorizontalGroup:new{
-                        align = "center",
-                        text_col,
-                        HorizontalSpan:new{ width = span_w },
-                        chevron_w,
-                    }
+                        local left_sz = text_col.getSize and text_col:getSize()
+                        local left_w = (left_sz and left_sz.w) or sc(100)
+                        local chev_sz = chevron_w.getSize and chevron_w:getSize()
+                        local chev_w = (chev_sz and chev_sz.w) or sc(20)
+                        local avail_nav_w = inner_w - sc(16) - chk_w
+                        local span_w = math.max(sc(6), avail_nav_w - left_w - chev_w)
 
-                    local row_frame = FrameContainer:new{
-                        padding = row_pad_v,
-                        padding_left = sc(6),
-                        padding_right = sc(6),
-                        bordersize = 0,
-                        width = inner_w,
-                        row_hg,
-                    }
+                        local nav_hg = HorizontalGroup:new{
+                            align = "center",
+                            text_col,
+                            HorizontalSpan:new{ width = span_w },
+                            chevron_w,
+                        }
 
-                    table.insert(content_vg, make_row_item(row_frame, function()
-                        current_path = subdir.path
-                        current_page = 1
-                        refresh()
-                    end))
+                        local nav_frame = FrameContainer:new{
+                            padding = row_pad_v,
+                            padding_left = sc(2),
+                            padding_right = sc(6),
+                            bordersize = 0,
+                            width = avail_nav_w,
+                            nav_hg,
+                        }
+
+                        local nav_btn = make_row_item(nav_frame, function()
+                            current_path = subdir.path
+                            current_page = 1
+                            refresh()
+                        end)
+
+                        local row_hg = HorizontalGroup:new{
+                            align = "center",
+                            chk_btn,
+                            nav_btn,
+                        }
+
+                        local row_frame = FrameContainer:new{
+                            padding = 0,
+                            padding_left = sc(6),
+                            padding_right = sc(6),
+                            bordersize = 0,
+                            width = inner_w,
+                            row_hg,
+                        }
+
+                        table.insert(content_vg, row_frame)
+                    else
+                        local chev_reserved = sc(30)
+                        local max_name_w = inner_w - sc(16) - chev_reserved
+                        local name_face = Font:getFace("cfont", ui_font_size)
+                        local formatted_name = formatTwoLinesMax(subdir.name, max_name_w, name_face, true)
+
+                        local name_w = TextBoxWidget:new{
+                            text = formatted_name,
+                            face = name_face,
+                            bold = true,
+                            fgcolor = Blitbuffer.COLOR_BLACK,
+                            width = max_name_w,
+                        }
+
+                        local info_w = TextWidget:new{
+                            text = _("Folder"),
+                            face = Font:getFace("cfont", subtext_font_size),
+                            fgcolor = theme.color_label_dim,
+                        }
+
+                        local text_col = VerticalGroup:new{
+                            align = "left",
+                            name_w,
+                            VerticalSpan:new{ width = sc(1) },
+                            info_w,
+                        }
+
+                        local chevron_w = ImageWidget:new{
+                            file = getAssetPath("chevron-right.svg"),
+                            width = sc(20),
+                            height = sc(20),
+                            scale_factor = 0,
+                            is_icon = true,
+                            alpha = true,
+                        }
+
+                        local left_sz = text_col.getSize and text_col:getSize()
+                        local left_w = (left_sz and left_sz.w) or sc(100)
+                        local chev_sz = chevron_w.getSize and chevron_w:getSize()
+                        local chev_w = (chev_sz and chev_sz.w) or sc(20)
+                        local avail_row_w = inner_w - sc(16)
+                        local span_w = math.max(sc(6), avail_row_w - left_w - chev_w)
+
+                        local row_hg = HorizontalGroup:new{
+                            align = "center",
+                            text_col,
+                            HorizontalSpan:new{ width = span_w },
+                            chevron_w,
+                        }
+
+                        local row_frame = FrameContainer:new{
+                            padding = row_pad_v,
+                            padding_left = sc(6),
+                            padding_right = sc(6),
+                            bordersize = 0,
+                            width = inner_w,
+                            row_hg,
+                        }
+
+                        table.insert(content_vg, make_row_item(row_frame, function()
+                            current_path = subdir.path
+                            current_page = 1
+                            refresh()
+                        end))
+                    end
 
                     table.insert(content_vg, LineWidget:new{
                         dimen = Geom:new{ w = inner_w, h = Size.line.thin },
@@ -931,74 +1181,127 @@ function BackupFolderPicker.show(options)
             })
             table.insert(content_vg, VerticalSpan:new{ width = sc(8) })
 
-            local btn_gap = sc(8)
-            local total_btns_w = inner_w
             local cancel_str = _("Cancel")
-            local new_folder_str = _("+ New")
-            local select_str = options.select_text or _("Select Folder")
+            local btn_row
+            local action_btn_layout
 
-            local btn_widths = calcProportionalBtnWidths(
-                { cancel_str, new_folder_str, select_str },
-                total_btns_w,
-                btn_gap,
-                btn_font_size,
-                "cfont"
-            )
+            if multi_select then
+                local btn_gap = sc(8)
+                local btn_w = math.floor((inner_w - btn_gap) / 2)
+                local count_sel = countSelected()
+                local done_str = count_sel > 0 and string.format(_("Done (%d)"), count_sel) or _("Done")
 
-            local cancel_btn = createButton{
-                text = cancel_str,
-                text_font_size = btn_font_size,
-                bold = true,
-                bordersize = sc(1),
-                radius = sc(4),
-                width = btn_widths[1],
-                height = close_h,
-                background = Blitbuffer.COLOR_WHITE,
-                text_font_color = Blitbuffer.COLOR_BLACK,
-                callback = closePicker,
-            }
+                local cancel_btn = createButton{
+                    text = cancel_str,
+                    text_font_size = btn_font_size,
+                    bold = true,
+                    bordersize = sc(1),
+                    radius = sc(4),
+                    width = btn_w,
+                    height = close_h,
+                    background = Blitbuffer.COLOR_WHITE,
+                    text_font_color = Blitbuffer.COLOR_BLACK,
+                    callback = closePicker,
+                }
 
-            local new_btn = createButton{
-                text = new_folder_str,
-                text_font_size = btn_font_size,
-                bold = true,
-                bordersize = sc(1),
-                radius = sc(4),
-                width = btn_widths[2],
-                height = close_h,
-                background = Blitbuffer.COLOR_WHITE,
-                text_font_color = Blitbuffer.COLOR_BLACK,
-                callback = promptNewFolder,
-            }
+                local done_btn = createButton{
+                    text = done_str,
+                    text_font_size = btn_font_size,
+                    bold = true,
+                    bordersize = sc(1),
+                    radius = sc(4),
+                    width = inner_w - btn_w - btn_gap,
+                    height = close_h,
+                    background = Blitbuffer.COLOR_BLACK,
+                    text_font_color = Blitbuffer.COLOR_WHITE,
+                    callback = confirmPicker,
+                }
 
-            local select_btn = createButton{
-                text = select_str,
-                text_font_size = btn_font_size,
-                bold = true,
-                bordersize = sc(1),
-                radius = sc(4),
-                width = btn_widths[3],
-                height = close_h,
-                background = Blitbuffer.COLOR_BLACK,
-                text_font_color = Blitbuffer.COLOR_WHITE,
-                callback = confirmPicker,
-            }
-
-            local btn_row = FrameContainer:new{
-                padding = 0,
-                bordersize = 0,
-                width = inner_w,
-                CenterContainer:new{
-                    dimen = Geom:new{ w = total_btns_w, h = close_h },
-                    HorizontalGroup:new{
-                        cancel_btn,
-                        HorizontalSpan:new{ width = btn_gap },
-                        new_btn,
-                        HorizontalSpan:new{ width = btn_gap },
-                        select_btn,
+                btn_row = FrameContainer:new{
+                    padding = 0,
+                    bordersize = 0,
+                    width = inner_w,
+                    CenterContainer:new{
+                        dimen = Geom:new{ w = inner_w, h = close_h },
+                        HorizontalGroup:new{
+                            cancel_btn,
+                            HorizontalSpan:new{ width = btn_gap },
+                            done_btn,
+                        }
                     }
                 }
-            }
+                action_btn_layout = { cancel_btn, done_btn }
+            else
+                local btn_gap = sc(8)
+                local total_btns_w = inner_w
+                local new_folder_str = _("+ New")
+                local select_str = options.select_text or _("Select Folder")
+
+                local btn_widths = calcProportionalBtnWidths(
+                    { cancel_str, new_folder_str, select_str },
+                    total_btns_w,
+                    btn_gap,
+                    btn_font_size,
+                    "cfont"
+                )
+
+                local cancel_btn = createButton{
+                    text = cancel_str,
+                    text_font_size = btn_font_size,
+                    bold = true,
+                    bordersize = sc(1),
+                    radius = sc(4),
+                    width = btn_widths[1],
+                    height = close_h,
+                    background = Blitbuffer.COLOR_WHITE,
+                    text_font_color = Blitbuffer.COLOR_BLACK,
+                    callback = closePicker,
+                }
+
+                local new_btn = createButton{
+                    text = new_folder_str,
+                    text_font_size = btn_font_size,
+                    bold = true,
+                    bordersize = sc(1),
+                    radius = sc(4),
+                    width = btn_widths[2],
+                    height = close_h,
+                    background = Blitbuffer.COLOR_WHITE,
+                    text_font_color = Blitbuffer.COLOR_BLACK,
+                    callback = promptNewFolder,
+                }
+
+                local select_btn = createButton{
+                    text = select_str,
+                    text_font_size = btn_font_size,
+                    bold = true,
+                    bordersize = sc(1),
+                    radius = sc(4),
+                    width = btn_widths[3],
+                    height = close_h,
+                    background = Blitbuffer.COLOR_BLACK,
+                    text_font_color = Blitbuffer.COLOR_WHITE,
+                    callback = confirmPicker,
+                }
+
+                btn_row = FrameContainer:new{
+                    padding = 0,
+                    bordersize = 0,
+                    width = inner_w,
+                    CenterContainer:new{
+                        dimen = Geom:new{ w = total_btns_w, h = close_h },
+                        HorizontalGroup:new{
+                            cancel_btn,
+                            HorizontalSpan:new{ width = btn_gap },
+                            new_btn,
+                            HorizontalSpan:new{ width = btn_gap },
+                            select_btn,
+                        }
+                    }
+                }
+                action_btn_layout = { cancel_btn, new_btn, select_btn }
+            end
+
             table.insert(content_vg, btn_row)
 
             local card = FrameContainer:new{
@@ -1015,7 +1318,7 @@ function BackupFolderPicker.show(options)
             for _, item in ipairs(focusable_rows) do
                 table.insert(layout, { item })
             end
-            table.insert(layout, { cancel_btn, new_btn, select_btn })
+            table.insert(layout, action_btn_layout)
 
             local key_events = {
                 Close = { { "Back" }, { "Escape" } },
@@ -1061,9 +1364,9 @@ function BackupFolderPicker.show(options)
             for _, item in ipairs(focusable_rows) do
                 item.show_parent = overlay
             end
-            cancel_btn.show_parent = overlay
-            new_btn.show_parent = overlay
-            select_btn.show_parent = overlay
+            for _, btn in ipairs(action_btn_layout) do
+                btn.show_parent = overlay
+            end
 
             overlay.onNextPage = function()
                 if current_page < total_pages then

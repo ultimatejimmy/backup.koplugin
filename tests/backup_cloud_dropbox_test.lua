@@ -56,4 +56,45 @@ describe("backup_cloud_dropbox", function()
             assert.equals("/mine/koreader kindle/backup/backup.zip", Dropbox._resolveFilePath("/mine/koreader kindle/backup/", "/tmp/backup.zip"))
         end)
     end)
+
+    describe("Large file chunked upload dispatch", function()
+        it("routes archives >140MB to uploadChunkedSession and <=140MB to uploadSingle", function()
+            local orig_tok = OAuth.getValidAccessToken
+
+            OAuth.getValidAccessToken = function(prov, cb)
+                cb(true, "mock_valid_token")
+            end
+
+            local first_request_url = nil
+            Dropbox._doDropboxRequest = function(req)
+                if not first_request_url then
+                    first_request_url = req.url
+                end
+                return true, 200, {}, "HTTP/1.1 200 OK", '{"session_id":"fake_sess_123"}'
+            end
+
+            local small_file = "/tmp/test_dbx_small.zip"
+            local large_file = "/tmp/test_dbx_large.zip"
+            os.execute("truncate -s 10M " .. small_file)
+            os.execute("truncate -s 150M " .. large_file)
+
+            -- Test small payload (10 MB <= 140 MB threshold): hits /files/upload
+            first_request_url = nil
+            Dropbox.upload(small_file, {})
+            assert.is_not_nil(first_request_url)
+            assert.is_truthy(first_request_url:match("/files/upload$"))
+
+            -- Test large payload (150 MB > 140 MB threshold): hits /files/upload_session/start
+            first_request_url = nil
+            Dropbox.upload(large_file, {})
+            assert.is_not_nil(first_request_url)
+            assert.is_truthy(first_request_url:match("/files/upload_session/start$"))
+
+            -- Clean up
+            os.remove(small_file)
+            os.remove(large_file)
+            Dropbox._doDropboxRequest = nil
+            OAuth.getValidAccessToken = orig_tok
+        end)
+    end)
 end)

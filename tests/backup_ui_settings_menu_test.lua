@@ -27,6 +27,7 @@ describe("backup_ui native settings submenus", function()
         s.cloud_provider = "none"
         s.cloud_remote_dir = "koreader_backups"
         s.upload_to_cloud = true
+        s.delete_local_after_cloud_upload = false
         s.auto_backup_enabled = false
         s.auto_backup_interval = Constants.AUTO_BACKUP_INTERVALS.WEEKLY
         s.auto_backup_grace_period = 150
@@ -51,10 +52,10 @@ describe("backup_ui native settings submenus", function()
     end)
 
     describe("Scheduled Backup Reminders Submenu", function()
-        it("provides toggle, frequency radios, components, cloud upload, and test reminder items", function()
+        it("provides toggle, frequency radios, components, cloud upload, run backup, and test reminder items", function()
             local items = BackupUI.getScheduledBackupSettingsSubmenu(refresh_cb)
             assert.is_table(items)
-            assert.are.equal(6, #items)
+            assert.are.equal(7, #items)
 
             -- Item 1: Enable Reminders toggle
             local enable_item = items[1]
@@ -79,13 +80,32 @@ describe("backup_ui native settings submenus", function()
             local cloud_item = items[4]
             assert.is_function(cloud_item.checked_func)
 
-            -- Item 5: Last backup status text
+            -- Item 5: Last scheduled backup status text
             local status_item = items[5]
             assert.is_function(status_item.text_func)
             assert.is_false(status_item.enabled_func())
+            assert.is_not_nil(status_item.text_func():match("Last Scheduled Backup:"))
 
-            -- Item 6: Test Reminder Now
-            local test_item = items[6]
+            -- Item 6: Run Scheduled Backup Now
+            local run_item = items[6]
+            assert.are.equal("Run Scheduled Backup Now", run_item.text)
+            assert.is_function(run_item.enabled_func)
+            assert.is_true(run_item.enabled_func())
+            assert.is_function(run_item.callback)
+
+            local BackupScheduler = require("backup_scheduler")
+            local orig_executeQuickBackup = BackupScheduler.executeQuickBackup
+            local ran_quick = false
+            BackupScheduler.executeQuickBackup = function(opts, cb)
+                ran_quick = true
+                if cb then cb() end
+            end
+            run_item.callback()
+            assert.is_true(ran_quick)
+            BackupScheduler.executeQuickBackup = orig_executeQuickBackup
+
+            -- Item 7: Test Reminder Now
+            local test_item = items[7]
             assert.is_function(test_item.callback)
         end)
     end)
@@ -186,7 +206,7 @@ describe("backup_ui native settings submenus", function()
         it("provides format radios and allows switching between zip and tar.gz", function()
             local items = BackupUI.getArchiveSettingsSubmenu(refresh_cb)
             assert.is_table(items)
-            assert.are.equal(4, #items)
+            assert.are.equal(5, #items)
 
             local format_item = items[1]
             assert.is_function(format_item.text_func)
@@ -218,13 +238,20 @@ describe("backup_ui native settings submenus", function()
             local items = BackupUI.getArchiveSettingsSubmenu(refresh_cb)
             local retention_item = items[2]
             local upload_cloud_item = items[3]
-            local clean_slate_item = items[4]
+            local delete_local_item = items[4]
+            local clean_slate_item = items[5]
 
             assert.is_function(upload_cloud_item.checked_func)
             assert.is_true(upload_cloud_item.checked_func())
             upload_cloud_item.callback()
             assert.is_true(refreshed)
             assert.is_false(upload_cloud_item.checked_func())
+
+            assert.is_function(delete_local_item.checked_func)
+            assert.is_false(delete_local_item.checked_func())
+            delete_local_item.callback()
+            assert.is_true(refreshed)
+            assert.is_true(delete_local_item.checked_func())
 
             assert.is_function(retention_item.text_func)
             assert.is_function(retention_item.sub_item_table_func)
@@ -387,7 +414,7 @@ describe("backup_ui native settings submenus", function()
             assert.are.equal("Scheduled Backup Reminders", shown_menu.title)
             assert.is_true(shown_menu.covers_fullscreen)
             assert.is_table(shown_menu.item_table)
-            assert.are.equal(6, #shown_menu.item_table)
+            assert.are.equal(7, #shown_menu.item_table)
 
             UIManager.show = orig_show
         end)

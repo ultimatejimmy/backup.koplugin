@@ -769,4 +769,148 @@ describe("backup_archiver", function()
             os.execute("rm -rf " .. test_dir)
         end)
     end)
+
+    describe("Book files backup and USTAR format", function()
+        it("handles POSIX USTAR 255-char paths with split prefix and name", function()
+            local test_tar = "/tmp/test_ustar_longpath.tar"
+            os.remove(test_tar)
+
+            local writer = ArchiverMgr.TarWriter:new()
+            assert.is_not_nil(writer)
+            local ok, open_err = writer:open(test_tar)
+            assert.is_true(ok, open_err)
+
+            local long_dir = "books/primary/very_long_author_name_directory_exceeding_standard_tar_limits_for_nested_collections"
+            local long_file = "extraordinarily_long_ebook_title_volume_one_complete_annotated_edition.epub"
+            local full_path = long_dir .. "/" .. long_file
+            assert.is_true(#full_path > 100)
+            assert.is_true(#full_path < 256)
+
+            local content = "dummy-epub-binary-stream-data-for-ustar-testing"
+            local add_ok, add_err = writer:addFileFromMemory(full_path, content)
+            assert.is_true(add_ok, add_err)
+            writer:close()
+
+            local reader = ArchiverMgr.TarReader:new()
+            assert.is_not_nil(reader)
+            local r_ok, r_err = reader:open(test_tar)
+            assert.is_true(r_ok, r_err)
+            local entries = reader.entries
+            assert.are.equal(1, #entries)
+            assert.are.equal(full_path, entries[1].path)
+
+            local extracted_content = reader:extractToMemory(full_path)
+            assert.are.equal(content, extracted_content)
+            reader:close()
+            os.remove(test_tar)
+        end)
+
+        it("correctly identifies book formats and precompression status", function()
+            assert.is_true(ArchiverMgr.isBookFile("/path/to/book.epub"))
+            assert.is_true(ArchiverMgr.isBookFile("/path/to/book.PDF"))
+            assert.is_true(ArchiverMgr.isBookFile("/path/to/book.cbz"))
+            assert.is_true(ArchiverMgr.isBookFile("/path/to/book.fb2"))
+            assert.is_false(ArchiverMgr.isBookFile("/path/to/book.txt.bak"))
+            assert.is_false(ArchiverMgr.isBookFile("/path/to/book.lua"))
+
+            assert.is_true(ArchiverMgr.isPrecompressedBook("book.epub"))
+            assert.is_true(ArchiverMgr.isPrecompressedBook("book.cbz"))
+            assert.is_true(ArchiverMgr.isPrecompressedBook("book.pdf"))
+            assert.is_false(ArchiverMgr.isPrecompressedBook("book.fb2"))
+            assert.is_false(ArchiverMgr.isPrecompressedBook("book.txt"))
+        end)
+
+        it("filters out finished and abandoned books based on SDR metadata", function()
+            local test_dir = "/tmp/test_in_progress_scan"
+            os.execute("rm -rf " .. test_dir)
+            os.execute("mkdir -p " .. test_dir .. "/book1.sdr")
+            os.execute("mkdir -p " .. test_dir .. "/book2.sdr")
+            os.execute("mkdir -p " .. test_dir .. "/book3.sdr")
+
+            -- book1: reading / in progress
+            local f1 = io.open(test_dir .. "/book1.epub", "w")
+            if f1 then f1:write("book1"); f1:close() end
+            local m1 = io.open(test_dir .. "/book1.sdr/metadata.epub.lua", "w")
+            if m1 then
+                m1:write("return { [\"summary\"] = { [\"status\"] = \"reading\", [\"percent_finished\"] = 0.42 } }")
+                m1:close()
+            end
+
+            -- book2: complete
+            local f2 = io.open(test_dir .. "/book2.epub", "w")
+            if f2 then f2:write("book2"); f2:close() end
+            local m2 = io.open(test_dir .. "/book2.sdr/metadata.epub.lua", "w")
+            if m2 then
+                m2:write("return { [\"summary\"] = { [\"status\"] = \"complete\", [\"percent_finished\"] = 1.0 } }")
+                m2:close()
+            end
+
+            -- book3: abandoned
+            local f3 = io.open(test_dir .. "/book3.pdf", "w")
+            if f3 then f3:write("book3"); f3:close() end
+            local m3 = io.open(test_dir .. "/book3.sdr/metadata.pdf.lua", "w")
+            if m3 then
+                m3:write("return { [\"summary\"] = { [\"status\"] = \"abandoned\", [\"percent_finished\"] = 0.1 } }")
+                m3:close()
+            end
+
+            -- book4: unread in SDR, but recorded in reading history
+            local f4 = io.open(test_dir .. "/book4.epub", "w")
+            if f4 then f4:write("book4"); f4:close() end
+            local hf = io.open(test_dir .. "/history.lua", "w")
+            if hf then
+                hf:write("return { { [\"file\"] = \"" .. test_dir .. "/book4.epub\" } }")
+                hf:close()
+            end
+
+            assert.is_false(ArchiverMgr.isBookFinishedOrAbandoned(test_dir .. "/book1.sdr"))
+            assert.is_true(ArchiverMgr.isBookFinishedOrAbandoned(test_dir .. "/book2.sdr"))
+            assert.is_true(ArchiverMgr.isBookFinishedOrAbandoned(test_dir .. "/book3.sdr"))
+            assert.is_false(ArchiverMgr.isBookFinishedOrAbandoned(test_dir .. "/book4.sdr"))
+
+            local scanned = ArchiverMgr.scanInProgressBooks(test_dir, { test_dir })
+            assert.are.equal(2, #scanned) -- book1 (reading SDR) and book4 (active in history)
+            local basenames = {}
+            for _, b in ipairs(scanned) do
+                table.insert(basenames, b.disk_path:match("([^/]+)$"))
+            end
+            table.sort(basenames)
+            assert.are.same({ "book1.epub", "book4.epub" }, basenames)
+
+            os.execute("rm -rf " .. test_dir)
+        end)
+
+        it("records books_summary in manifest when BOOKS component is archived", function()
+            local test_dir = "/tmp/test_books_archive_create"
+            os.execute("rm -rf " .. test_dir)
+            os.execute("mkdir -p " .. test_dir .. "/books")
+            os.execute("mkdir -p " .. test_dir .. "/dest")
+
+            local book_path = test_dir .. "/books/sample.epub"
+            local fb = io.open(book_path, "w")
+            if fb then fb:write(string.rep("A", 1024)); fb:close() end
+
+            local archive_out = test_dir .. "/dest/backup_books_test.tar"
+            local ok, err = ArchiverMgr.createBackup{
+                archive_path = archive_out,
+                format = "tar",
+                components = {
+                    [Constants.COMPONENTS.SETTINGS] = false,
+                    [Constants.COMPONENTS.PLUGINS] = false,
+                    [Constants.COMPONENTS.BOOKS] = true,
+                },
+                book_mode = "all",
+                books_dirs = { test_dir .. "/books" },
+            }
+            assert.is_true(ok, err)
+
+            local mf, mf_err = ArchiverMgr.readManifest(archive_out)
+            assert.is_not_nil(mf, mf_err)
+            assert.is_not_nil(mf.books_summary)
+            assert.are.equal(1, mf.books_summary.count)
+            assert.are.equal(1024, mf.books_summary.total_size)
+
+            os.execute("rm -rf " .. test_dir)
+        end)
+    end)
 end)

@@ -69,10 +69,10 @@ describe("backup_ui manual backup component selection persistence", function()
         BackupUI.showCreateDialog()
         assert.is_not_nil(last_dialog)
 
-        -- Check the summary button text matches 8 default active out of 10 total
+        -- Check the summary button text matches 8 default active out of 11 total
         local comp_btn = findButtonMatching(last_dialog, "Components:")
         assert.is_not_nil(comp_btn)
-        assert.is_truthy(comp_btn.text:match("%(8/10%)"))
+        assert.is_truthy(comp_btn.text:match("%(8/11%)"))
     end)
 
     it("loads saved manual_backup_components when present", function()
@@ -88,12 +88,13 @@ describe("backup_ui manual backup component selection persistence", function()
             [Constants.COMPONENTS.DOCSETTINGS] = false,
             [Constants.COMPONENTS.HISTORY] = false,
             [Constants.COMPONENTS.DICTIONARIES] = false,
+            [Constants.COMPONENTS.BOOKS] = false,
         }
 
         BackupUI.showCreateDialog()
         local comp_btn = findButtonMatching(last_dialog, "Components:")
         assert.is_not_nil(comp_btn)
-        assert.is_truthy(comp_btn.text:match("%(1/10%)"))
+        assert.is_truthy(comp_btn.text:match("%(1/11%)"))
     end)
 
     it("respects saved sub-selections and does NOT select newly found sub-items unless explicitly saved", function()

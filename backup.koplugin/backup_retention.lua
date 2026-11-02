@@ -44,16 +44,59 @@ function Retention.getSDCardBackupDirs()
     return available
 end
 
---- Formats bytes to human-readable string (KB / MB).
+--- Formats bytes to human-readable string (KB / MB / GB).
 function Retention.formatSize(bytes)
     bytes = tonumber(bytes) or 0
     if bytes < 1024 then
         return string.format("%d B", bytes)
     elseif bytes < 1024 * 1024 then
         return string.format("%.1f KB", bytes / 1024)
-    else
+    elseif bytes < 1024 * 1024 * 1024 then
         return string.format("%.1f MB", bytes / (1024 * 1024))
+    else
+        return string.format("%.2f GB", bytes / (1024 * 1024 * 1024))
     end
+end
+
+--- Queries available free disk space in bytes for the volume holding path.
+-- Uses `df -Pk` on POSIX systems (Linux, Android, Kindle, Kobo).
+-- Returns number of free bytes or nil if unable to determine.
+function Retention.getFreeDiskSpace(path)
+    if not path or path == "" then return nil end
+    local clean_path = path:gsub("\\", "/")
+    -- Find nearest existing ancestor directory
+    local probe = clean_path
+    if lfs and lfs.attributes then
+        while probe and probe ~= "" and probe ~= "/" and probe ~= "." do
+            local mode = lfs.attributes(probe, "mode")
+            if mode == "directory" then break end
+            probe = probe:match("^(.*)/[^/]+$")
+        end
+    end
+    probe = (probe and probe ~= "") and probe or clean_path
+
+    if package.config:sub(1, 1) == "\\" then
+        -- Windows host: io.popen may be restricted or lacks df
+        return nil
+    end
+
+    local cmd = string.format("df -Pk %q 2>/dev/null", probe)
+    local ok_p, pipe = pcall(io.popen, cmd)
+    if not ok_p or not pipe then return nil end
+    local output = pipe:read("*a")
+    pipe:close()
+
+    if not output or output == "" then return nil end
+    -- Parse POSIX df output: Filesystem 1024-blocks Used Available Capacity Mounted on
+    -- Skip header line
+    for line in output:gmatch("[^\r\n]+") do
+        local avail_kb = line:match("%S+%s+%d+%s+%d+%s+(%d+)%s+")
+        if avail_kb then
+            local kb = tonumber(avail_kb)
+            if kb then return kb * 1024 end
+        end
+    end
+    return nil
 end
 
 --- Checks if a filename is a backup archive.

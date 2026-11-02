@@ -97,6 +97,7 @@ function Manifest.create(options)
         installed_patches = options.patches or {},
         installed_fonts = options.fonts or {},
         installed_dictionaries = options.dictionaries or {},
+        books_summary = options.books_summary,
     }
 
     return manifest

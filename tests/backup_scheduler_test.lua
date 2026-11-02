@@ -141,17 +141,27 @@ describe("BackupScheduler", function()
     end)
 
     describe("snooze", function()
-        it("sets auto_backup_snoozed_until into the future", function()
+        it("sets auto_backup_snoozed_until into the future with custom duration", function()
             local t0 = os.time()
             BackupScheduler.snooze(3600)
             local s = BackupUI.getPluginSettings()
             assert.is_not_nil(s.auto_backup_snoozed_until)
             assert.is_true(s.auto_backup_snoozed_until >= t0 + 3600)
+
+            BackupScheduler.snooze(14400)
+            assert.is_true(s.auto_backup_snoozed_until >= t0 + 14400)
+        end)
+
+        it("defaults to 1 day if seconds is nil", function()
+            local t0 = os.time()
+            BackupScheduler.snooze()
+            local s = BackupUI.getPluginSettings()
+            assert.is_true(s.auto_backup_snoozed_until >= t0 + 86400)
         end)
     end)
 
     describe("showReminderDialog", function()
-        it("displays a 3-button ConfirmBox with Backup Now, Later, and Open Settings", function()
+        it("displays a 3-button ConfirmBox with Backup Now, Snooze, and Open Settings", function()
             local shown_dialog = nil
             local orig_show = UIManager.show
             UIManager.show = function(self, widget)
@@ -165,8 +175,9 @@ describe("BackupScheduler", function()
 
             assert.is_not_nil(shown_dialog)
             assert.are.equal("Backup Reminder", shown_dialog.title)
+            assert.is_not_nil(shown_dialog.text:match("Last scheduled backup:"))
             assert.are.equal("Backup Now", shown_dialog.ok_text)
-            assert.are.equal("Later", shown_dialog.cancel_text)
+            assert.are.equal("Snooze", shown_dialog.cancel_text)
             assert.is_table(shown_dialog.other_buttons)
             assert.are.equal("Open Settings", shown_dialog.other_buttons[1][1].text)
 
@@ -174,10 +185,62 @@ describe("BackupScheduler", function()
             shown_dialog.other_buttons[1][1].callback()
             assert.is_true(settings_opened)
 
-            -- Test Later callback (snoozes)
+            -- Test Snooze callback (opens snooze dialog)
+            local snooze_dialog = nil
+            UIManager.show = function(self, widget)
+                snooze_dialog = widget
+            end
             shown_dialog.cancel_callback()
+            assert.is_not_nil(snooze_dialog)
+            assert.are.equal("Snooze Reminder", snooze_dialog.title)
+
+            UIManager.show = orig_show
+        end)
+    end)
+
+    describe("showSnoozeDialog", function()
+        it("displays 1 Hour, 4 Hours, 1 Day, and Back options and applies snooze", function()
+            local shown_dialog = nil
+            local orig_show = UIManager.show
+            UIManager.show = function(self, widget)
+                shown_dialog = widget
+            end
+
+            local back_called = false
+            BackupScheduler.showSnoozeDialog(function()
+                back_called = true
+            end)
+
+            assert.is_not_nil(shown_dialog)
+            assert.are.equal("Snooze Reminder", shown_dialog.title)
+            assert.is_table(shown_dialog.buttons)
+            assert.are.equal(4, #shown_dialog.buttons)
+
+            local snooze_dlg = shown_dialog
+            assert.are.equal("1 Hour", snooze_dlg.buttons[1][1].text)
+            assert.are.equal("4 Hours", snooze_dlg.buttons[2][1].text)
+            assert.are.equal("1 Day", snooze_dlg.buttons[3][1].text)
+            assert.are.equal("Back", snooze_dlg.buttons[4][1].text)
+
+            -- Test 1 Hour option
+            local t0 = os.time()
+            snooze_dlg.buttons[1][1].callback()
             local s = BackupUI.getPluginSettings()
-            assert.is_not_nil(s.auto_backup_snoozed_until)
+            assert.is_true(s.auto_backup_snoozed_until >= t0 + 3600)
+            assert.is_true(s.auto_backup_snoozed_until < t0 + 7200)
+
+            -- Test 4 Hours option
+            snooze_dlg.buttons[2][1].callback()
+            assert.is_true(s.auto_backup_snoozed_until >= t0 + 14400)
+            assert.is_true(s.auto_backup_snoozed_until < t0 + 20000)
+
+            -- Test 1 Day option
+            snooze_dlg.buttons[3][1].callback()
+            assert.is_true(s.auto_backup_snoozed_until >= t0 + 86400)
+
+            -- Test Back option
+            snooze_dlg.buttons[4][1].callback()
+            assert.is_true(back_called)
 
             UIManager.show = orig_show
         end)

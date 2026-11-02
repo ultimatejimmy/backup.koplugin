@@ -5,6 +5,9 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+msgid "\n\nRestored %d book files (%d skipped)."
+msgstr "\n\nRestored %d book files (%d skipped)."
+
 msgid "\n\nSanitized %d hardware keys for device compatibility."
 msgstr "\n\nSanitized %d hardware keys for device compatibility."
 
@@ -35,6 +38,9 @@ msgstr "%s is not configured."
 msgid "%s is not configured. Please configure it in Settings."
 msgstr "%s is not configured. Please configure it in Settings."
 
+msgid "(%d fld) ▸"
+msgstr "(%d fld) ▸"
+
 msgid "+ New"
 msgstr "+ New"
 
@@ -47,11 +53,35 @@ msgstr ".TAR.GZ (Compact compression)"
 msgid ".ZIP (Standard compatibility)"
 msgstr ".ZIP (Standard compatibility)"
 
+msgid "1 Day"
+msgstr "1 Day"
+
+msgid "1 Hour"
+msgstr "1 Hour"
+
+msgid "1 day"
+msgstr "1 day"
+
+msgid "1 hour"
+msgstr "1 hour"
+
 msgid "1 hour ago"
 msgstr "1 hour ago"
 
+msgid "4 Hours"
+msgstr "4 Hours"
+
+msgid "4 hours"
+msgstr "4 hours"
+
 msgid "Add Book Folder..."
 msgstr "Add Book Folder..."
+
+msgid "All Books ▸"
+msgstr "All Books ▸"
+
+msgid "All Library Books"
+msgstr "All Library Books"
 
 msgid "And enter this code:"
 msgstr "And enter this code:"
@@ -119,6 +149,9 @@ msgstr "Backup deleted from cloud."
 msgid "Backup received successfully!\n\nFile: %s"
 msgstr "Backup received successfully!\n\nFile: %s"
 
+msgid "Backup reminder snoozed for %s."
+msgstr "Backup reminder snoozed for %s."
+
 msgid "Backup restored successfully!"
 msgstr "Backup restored successfully!"
 
@@ -157,6 +190,15 @@ msgstr "Beam transfer canceled."
 
 msgid "Beam upload failed:\n%s"
 msgstr "Beam upload failed:\n%s"
+
+msgid "Book Files"
+msgstr "Book Files"
+
+msgid "Book Files Backup Scope"
+msgstr "Book Files Backup Scope"
+
+msgid "Book files payload is large (%s).\n\nCreating and transferring this archive may take several minutes.\n\nContinue?"
+msgstr "Book files payload is large (%s).\n\nCreating and transferring this archive may take several minutes.\n\nContinue?"
 
 msgid "Books Folder: %s"
 msgstr "Books Folder: %s"
@@ -272,6 +314,9 @@ msgstr "Connection timed out"
 msgid "Contacting %s..."
 msgstr "Contacting %s..."
 
+msgid "Continue"
+msgstr "Continue"
+
 msgid "Corrupted filename in Beam payload."
 msgstr "Corrupted filename in Beam payload."
 
@@ -335,6 +380,9 @@ msgstr "Default home folder cannot be removed. Add another folder first."
 msgid "Delete"
 msgstr "Delete"
 
+msgid "Delete Local Archive After Cloud Upload"
+msgstr "Delete Local Archive After Cloud Upload"
+
 msgid "Delete backup '%s'?\nThis action cannot be undone."
 msgstr "Delete backup '%s'?\nThis action cannot be undone."
 
@@ -370,6 +418,9 @@ msgstr "Disk full: only %s of %s encrypted data written to staging file. Free up
 
 msgid "Done"
 msgstr "Done"
+
+msgid "Done (%d)"
+msgstr "Done (%d)"
 
 msgid "Download failed (HTTP %s): %s"
 msgstr "Download failed (HTTP %s): %s"
@@ -524,6 +575,9 @@ msgstr "Google Drive upload initiation failed (HTTP %s): %s"
 msgid "HTTPS address of the ephemeral Beam relay:"
 msgstr "HTTPS address of the ephemeral Beam relay:"
 
+msgid "Hidden"
+msgstr "Hidden"
+
 msgid "Host (e.g. ftp.example.com)"
 msgstr "Host (e.g. ftp.example.com)"
 
@@ -533,8 +587,17 @@ msgstr "Host (e.g. sftp.example.com)"
 msgid "Icons"
 msgstr "Icons"
 
+msgid "In-Progress Books (Active Reading)"
+msgstr "In-Progress Books (Active Reading)"
+
+msgid "In-Progress ▸"
+msgstr "In-Progress ▸"
+
 msgid "Inspecting backup archive..."
 msgstr "Inspecting backup archive..."
+
+msgid "Insufficient disk space to restore books. %s required (%s free)."
+msgstr "Insufficient disk space to restore books. %s required (%s free)."
 
 msgid "Invalid Beam archive format."
 msgstr "Invalid Beam archive format."
@@ -566,11 +629,17 @@ msgstr "Keep newest 5 backups (Default)"
 msgid "Last Backup: %s"
 msgstr "Last Backup: %s"
 
+msgid "Last Scheduled Backup: %s"
+msgstr "Last Scheduled Backup: %s"
+
 msgid "Later"
 msgstr "Later"
 
 msgid "Less than an hour ago"
 msgstr "Less than an hour ago"
+
+msgid "Low disk space warning.\n\nFree space: %s\nEstimated required: %s\n\nContinue anyway?"
+msgstr "Low disk space warning.\n\nFree space: %s\nEstimated required: %s\n\nContinue anyway?"
 
 msgid "Manage %s Backups"
 msgstr "Manage %s Backups"
@@ -655,6 +724,9 @@ msgstr "Open Settings"
 
 msgid "Operation in Progress"
 msgstr "Operation in Progress"
+
+msgid "Overwrite Existing Books"
+msgstr "Overwrite Existing Books"
 
 msgid "Page %d of %d"
 msgstr "Page %d of %d"
@@ -773,6 +845,9 @@ msgstr "Restore failed: %s"
 msgid "Restoring Backup"
 msgstr "Restoring Backup"
 
+msgid "Restoring book files directly to library..."
+msgstr "Restoring book files directly to library..."
+
 msgid "Retention Limit"
 msgstr "Retention Limit"
 
@@ -790,6 +865,9 @@ msgstr "Revert to the pre-restore rollback snapshot?\n\nThis will undo the last 
 
 msgid "Reverting to rollback snapshot..."
 msgstr "Reverting to rollback snapshot..."
+
+msgid "Run Scheduled Backup Now"
+msgstr "Run Scheduled Backup Now"
 
 msgid "SFTP (SSH)"
 msgstr "SFTP (SSH)"
@@ -848,6 +926,9 @@ msgstr "Select Backup Folder"
 msgid "Select Book Folder to Add"
 msgstr "Select Book Folder to Add"
 
+msgid "Select Book Folders"
+msgstr "Select Book Folders"
+
 msgid "Select Books Folder"
 msgstr "Select Books Folder"
 
@@ -856,6 +937,12 @@ msgstr "Select Cloud Storage Provider"
 
 msgid "Select Folder"
 msgstr "Select Folder"
+
+msgid "Selected Folder"
+msgstr "Selected Folder"
+
+msgid "Selected Subfolders..."
+msgstr "Selected Subfolders..."
 
 msgid "Selected provider driver is not available."
 msgstr "Selected provider driver is not available."
@@ -874,6 +961,12 @@ msgstr "Session expired. Please reconnect your account in Settings."
 
 msgid "Settings & UI Gestures"
 msgstr "Settings & UI Gestures"
+
+msgid "Snooze"
+msgstr "Snooze"
+
+msgid "Snooze Reminder"
+msgstr "Snooze Reminder"
 
 msgid "Source directory does not exist: %s"
 msgstr "Source directory does not exist: %s"
@@ -917,6 +1010,9 @@ msgstr "Testing WebDAV connection..."
 msgid "Testing cloud connection..."
 msgstr "Testing cloud connection..."
 
+msgid "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with book files, reading statistics, dictionaries, or fonts, please transfer via Cloud Storage, USB, or create a lighter backup."
+msgstr "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with book files, reading statistics, dictionaries, or fonts, please transfer via Cloud Storage, USB, or create a lighter backup."
+
 msgid "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with reading statistics, dictionaries, or fonts, please transfer via USB or create a lighter backup."
 msgstr "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with reading statistics, dictionaries, or fonts, please transfer via USB or create a lighter backup."
 
@@ -940,6 +1036,15 @@ msgstr "Upload failed (Network error): %s"
 
 msgid "Upload incomplete: relay received only %s of %s. The wireless connection was cut off."
 msgstr "Upload incomplete: relay received only %s of %s. The wireless connection was cut off."
+
+msgid "Upload session append failed (HTTP %s): %s"
+msgstr "Upload session append failed (HTTP %s): %s"
+
+msgid "Upload session finish failed (HTTP %s): %s"
+msgstr "Upload session finish failed (HTTP %s): %s"
+
+msgid "Upload session start failed (HTTP %s): %s"
+msgstr "Upload session start failed (HTTP %s): %s"
 
 msgid "Upload to %s"
 msgstr "Upload to %s"
@@ -1006,4 +1111,10 @@ msgstr "Yesterday"
 
 msgid "Your scheduled backup is due.\nLast backup: %s\n\nWould you like to back up your device now?"
 msgstr "Your scheduled backup is due.\nLast backup: %s\n\nWould you like to back up your device now?"
+
+msgid "Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"
+msgstr "Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"
+
+msgid "[Include books directly in this folder]"
+msgstr "[Include books directly in this folder]"
 

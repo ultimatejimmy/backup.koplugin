@@ -98,6 +98,9 @@ end
 
 --- Executes an HTTP/HTTPS request to Dropbox API.
 local function doDropboxRequest(req)
+    if Dropbox._doDropboxRequest then
+        return Dropbox._doDropboxRequest(req)
+    end
     if not ok_ltn or not ltn12 then
         return nil, "ltn12 module not available"
     end
@@ -138,7 +141,7 @@ local function doDropboxRequest(req)
         prev_total = socketutil.total_timeout
         local block = 30
         local total_bytes = req.total_bytes or req.total_expected or (req.body and #req.body) or 0
-        local total = math.max(60, math.min(600, 60 + math.ceil(total_bytes / 50000)))
+        local total = math.max(60, math.min(7200, 60 + math.ceil(total_bytes / 50000)))
         pcall(function()
             socketutil:set_timeout(block, total)
         end)
@@ -188,8 +191,178 @@ end
 --- Checks if Dropbox credentials/tokens are configured.
 function Dropbox.isConfigured()
     local tok = OAuth.loadTokens(Constants.CLOUD_PROVIDERS.DROPBOX)
-    return (tok and tok.access_token ~= nil and tok.access_token ~= "")
+    if tok and tok.access_token and tok.access_token ~= "" then
+        return true
+    end
+    return false
 end
+
+--- Uploads large files (> 140 MB) to Dropbox using chunked upload sessions:
+-- /files/upload_session/start -> /files/upload_session/append_v2 -> /files/upload_session/finish
+local function uploadChunkedSession(token, local_path, remote_path, file_size, opts, callback)
+    local CHUNK_SIZE = 4 * 1024 * 1024
+    local f = io.open(local_path, "rb")
+    if not f then
+        if callback then callback(false, "Could not read file: " .. tostring(local_path)) end
+        return
+    end
+
+    local first_chunk = f:read(CHUNK_SIZE)
+    if not first_chunk then
+        f:close()
+        if callback then callback(false, "Failed to read first chunk from " .. tostring(local_path)) end
+        return
+    end
+
+    -- 1. Start session
+    local start_url = DROPBOX_CONTENT_BASE .. "/files/upload_session/start"
+    local start_arg = '{"close":false}'
+    local r, code, headers, status, body = doDropboxRequest{
+        url = start_url,
+        method = "POST",
+        headers = {
+            ["Authorization"] = "Bearer " .. token,
+            ["Dropbox-API-Arg"] = start_arg,
+            ["Content-Type"] = "application/octet-stream",
+            ["Content-Length"] = tostring(#first_chunk),
+        },
+        body = first_chunk,
+        total_bytes = #first_chunk,
+        is_canceled = opts.is_canceled,
+    }
+
+    if (opts.is_canceled and opts.is_canceled()) or tostring(code):find("canceled") then
+        f:close()
+        if callback then callback(false, "canceled") end
+        return
+    end
+
+    local num_code = tonumber(code) or code
+    if num_code == 401 and not opts.is_retry then
+        f:close()
+        OAuth.refreshToken(Constants.CLOUD_PROVIDERS.DROPBOX, nil, function(ok_ref)
+            if ok_ref then
+                local retry_opts = {}
+                for k, v in pairs(opts) do retry_opts[k] = v end
+                retry_opts.is_retry = true
+                Dropbox.upload(local_path, retry_opts, callback)
+            else
+                local err_msg = string.format(_("Upload failed (HTTP %s): %s"), tostring(code), tostring(body))
+                if callback then callback(false, err_msg) end
+            end
+        end)
+        return
+    end
+
+    if num_code ~= 200 and num_code ~= 201 then
+        f:close()
+        local err_msg = string.format(_("Upload session start failed (HTTP %s): %s"), tostring(code), tostring(body))
+        if callback then callback(false, err_msg) end
+        return
+    end
+
+    local session_data = nil
+    if json and json.decode then pcall(function() session_data = json.decode(body) end) end
+    local session_id = session_data and session_data.session_id
+    if not session_id then
+        f:close()
+        if callback then callback(false, "Dropbox did not return session_id") end
+        return
+    end
+
+    local offset = #first_chunk
+    if opts.on_progress then
+        opts.on_progress(offset, file_size, "uploading")
+    end
+
+    -- 2. Append chunks
+    local append_url = DROPBOX_CONTENT_BASE .. "/files/upload_session/append_v2"
+    while offset + CHUNK_SIZE < file_size do
+        if opts.is_canceled and opts.is_canceled() then
+            f:close()
+            if callback then callback(false, "canceled") end
+            return
+        end
+
+        local chunk = f:read(CHUNK_SIZE)
+        if not chunk or #chunk == 0 then break end
+
+        local append_arg = string.format('{"cursor":{"session_id":%q,"offset":%d},"close":false}', session_id, offset)
+        local ar, acode, aheaders, astatus, abody = doDropboxRequest{
+            url = append_url,
+            method = "POST",
+            headers = {
+                ["Authorization"] = "Bearer " .. token,
+                ["Dropbox-API-Arg"] = append_arg,
+                ["Content-Type"] = "application/octet-stream",
+                ["Content-Length"] = tostring(#chunk),
+            },
+            body = chunk,
+            total_bytes = #chunk,
+            is_canceled = opts.is_canceled,
+        }
+
+        if (opts.is_canceled and opts.is_canceled()) or tostring(acode):find("canceled") then
+            f:close()
+            if callback then callback(false, "canceled") end
+            return
+        end
+
+        local anum = tonumber(acode) or acode
+        if anum ~= 200 and anum ~= 201 then
+            f:close()
+            local err_msg = string.format(_("Upload session append failed (HTTP %s): %s"), tostring(acode), tostring(abody))
+            if callback then callback(false, err_msg) end
+            return
+        end
+
+        offset = offset + #chunk
+        if opts.on_progress then
+            opts.on_progress(offset, file_size, "uploading")
+        end
+    end
+
+    -- 3. Finish session with remaining data
+    local remaining_chunk = f:read("*all") or ""
+    f:close()
+
+    local finish_url = DROPBOX_CONTENT_BASE .. "/files/upload_session/finish"
+    local finish_arg = string.format('{"cursor":{"session_id":%q,"offset":%d},"commit":{"path":%q,"mode":"overwrite","autorename":false,"mute":false}}',
+        session_id, offset, remote_path)
+
+    local fr, fcode, fheaders, fstatus, fbody = doDropboxRequest{
+        url = finish_url,
+        method = "POST",
+        headers = {
+            ["Authorization"] = "Bearer " .. token,
+            ["Dropbox-API-Arg"] = finish_arg,
+            ["Content-Type"] = "application/octet-stream",
+            ["Content-Length"] = tostring(#remaining_chunk),
+        },
+        body = remaining_chunk,
+        total_bytes = #remaining_chunk,
+        is_canceled = opts.is_canceled,
+    }
+
+    if (opts.is_canceled and opts.is_canceled()) or tostring(fcode):find("canceled") then
+        if callback then callback(false, "canceled") end
+        return
+    end
+
+    local fnum = tonumber(fcode) or fcode
+    if (fnum == 200 or fnum == 201) and fbody and fbody ~= "" then
+        local fdata = nil
+        if json and json.decode then pcall(function() fdata = json.decode(fbody) end) end
+        if opts.on_progress then
+            opts.on_progress(file_size, file_size, "uploading")
+        end
+        if callback then callback(true, (fdata and (fdata.id or fdata.path_display)) or remote_path) end
+    else
+        local err_msg = string.format(_("Upload session finish failed (HTTP %s): %s"), tostring(fcode), tostring(fbody))
+        if callback then callback(false, err_msg) end
+    end
+end
+Dropbox._uploadChunkedSession = uploadChunkedSession
 
 --- Uploads a local backup archive to Dropbox.
 -- @param local_path string
@@ -223,6 +396,12 @@ function Dropbox.upload(local_path, opts, callback)
 
         if opts.on_progress then
             opts.on_progress(0, file_size, "connecting")
+        end
+
+        -- For files larger than 140 MB, use Dropbox chunked upload session API
+        if file_size > 140 * 1024 * 1024 then
+            uploadChunkedSession(token, local_path, remote_path, file_size, opts, callback)
+            return
         end
 
         local f_upload = io.open(local_path, "rb")
@@ -561,5 +740,7 @@ function Dropbox.testConnection(opts, callback)
         end
     end)
 end
+
+Dropbox._uploadChunkedSession = uploadChunkedSession
 
 return Dropbox

@@ -367,6 +367,15 @@ local function getPluginSettings()
     if not _settings_cache.auto_backup_last_time then
         _settings_cache.auto_backup_last_time = 0
     end
+    if _settings_cache.delete_local_after_cloud_upload == nil then
+        _settings_cache.delete_local_after_cloud_upload = false
+    end
+    if not _settings_cache.book_backup_mode then
+        _settings_cache.book_backup_mode = Constants.BOOK_BACKUP_MODES.IN_PROGRESS
+    end
+    if not _settings_cache.selected_book_folders then
+        _settings_cache.selected_book_folders = {}
+    end
     if _settings_cache.custom_books_dirs == nil and _settings_cache.custom_books_dir and _settings_cache.custom_books_dir ~= "" then
         _settings_cache.custom_books_dirs = { _settings_cache.custom_books_dir }
     end
@@ -643,6 +652,112 @@ local function showItemSelectionDialog(opts)
     refresh()
 end
 
+local function showBookScopeDialog(opts)
+    opts = opts or {}
+    local current_mode = opts.current_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS
+    local selected_folders = opts.selected_folders or {}
+    local on_confirm = opts.on_confirm
+
+    local s = getPluginSettings()
+    local bdirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs()
+    local primary_bdir = bdirs[1] or ArchiverMgr.getEffectiveBooksDir()
+
+    local dlg
+    local function closeScopeDlg()
+        if dlg then
+            local d = dlg
+            dlg = nil
+            UIManager:close(d)
+        end
+    end
+
+    local function notifyConfirm(mode, folders)
+        closeScopeDlg()
+        if on_confirm then
+            UIManager:nextTick(function()
+                on_confirm(mode, folders)
+            end)
+        end
+    end
+
+    local buttons = {
+        {
+            {
+                text = _("In-Progress Books (Active Reading)"),
+                checked_func = function()
+                    return current_mode == Constants.BOOK_BACKUP_MODES.IN_PROGRESS
+                end,
+                callback = function()
+                    notifyConfirm(Constants.BOOK_BACKUP_MODES.IN_PROGRESS, selected_folders)
+                end,
+            }
+        },
+        {
+            {
+                text = _("All Library Books"),
+                checked_func = function()
+                    return current_mode == Constants.BOOK_BACKUP_MODES.ALL
+                end,
+                callback = function()
+                    notifyConfirm(Constants.BOOK_BACKUP_MODES.ALL, selected_folders)
+                end,
+            }
+        },
+        {
+            {
+                text = _("Selected Subfolders..."),
+                checked_func = function()
+                    return current_mode == Constants.BOOK_BACKUP_MODES.FOLDERS
+                end,
+                callback = function()
+                    closeScopeDlg()
+                    UIManager:nextTick(function()
+                        FolderPicker.show{
+                            title = _("Select Book Folders"),
+                            multi_select = true,
+                            initial_path = primary_bdir,
+                            selected_folders = selected_folders,
+                            on_confirm = function(chosen_folders)
+                                if on_confirm then
+                                    UIManager:nextTick(function()
+                                        on_confirm(Constants.BOOK_BACKUP_MODES.FOLDERS, chosen_folders)
+                                    end)
+                                end
+                            end,
+                            on_cancel = function()
+                                if on_confirm then
+                                    UIManager:nextTick(function()
+                                        on_confirm(current_mode, selected_folders)
+                                    end)
+                                end
+                            end,
+                        }
+                    end)
+                end,
+            }
+        },
+        {
+            {
+                text = _("Cancel"),
+                callback = function()
+                    notifyConfirm(nil, nil)
+                end,
+            }
+        }
+    }
+
+    local screen_w = (Device.screen and Device.screen.getWidth and Device.screen:getWidth()) or 600
+    dlg = ButtonDialog:new{
+        title = _("Book Files Backup Scope"),
+        buttons = buttons,
+        width = math.floor(screen_w * 0.94),
+        tap_close_callback = function()
+            notifyConfirm(nil, nil)
+        end,
+    }
+    UIManager:show(dlg)
+end
+
 local function showComponentsSelectionDialog(opts)
     opts = opts or {}
     local title = opts.title or _("Create Backup")
@@ -650,6 +765,10 @@ local function showComponentsSelectionDialog(opts)
     local allowed_components = opts.allowed_components
     local on_done = opts.on_done
     local focus_state = createFocusState()
+
+    local s_cur = getPluginSettings()
+    local book_mode = opts.book_mode or s_cur.book_backup_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS
+    local selected_folders = opts.selected_folders or s_cur.selected_book_folders or {}
 
     local available_plugins = opts.available_plugins or {}
     local selected_plugins = opts.selected_plugins or {}
@@ -706,6 +825,7 @@ local function showComponentsSelectionDialog(opts)
             { key = Constants.COMPONENTS.DOCSETTINGS, label = _("Reading Progress & Notes") },
             { key = Constants.COMPONENTS.HISTORY, label = _("Reading History & Stats") },
             { key = Constants.COMPONENTS.DICTIONARIES, label = _("Dictionaries & OCR Data"), is_drill = true, avail = available_dicts, sel = selected_dicts, dlg_title = _("Dictionaries & OCR Data") },
+            { key = Constants.COMPONENTS.BOOKS, label = _("Book Files"), is_books = true },
         }
 
         local buttons = {}
@@ -747,6 +867,56 @@ local function showComponentsSelectionDialog(opts)
                                             end
                                             if getSelectedCount(spec.avail, spec.sel) > 0 then
                                                 components[key] = true
+                                            end
+                                            refresh(2, row_idx)
+                                        end,
+                                    }
+                                end)
+                            end,
+                        }
+                    })
+                elseif spec.is_books then
+                    local scope_label
+                    if book_mode == Constants.BOOK_BACKUP_MODES.ALL then
+                        scope_label = _("All Books ▸")
+                    elseif book_mode == Constants.BOOK_BACKUP_MODES.FOLDERS then
+                        local f_count = 0
+                        for _, v in pairs(selected_folders) do if v then f_count = f_count + 1 end end
+                        scope_label = string.format(_("(%d fld) ▸"), f_count)
+                    else
+                        scope_label = _("In-Progress ▸")
+                    end
+
+                    table.insert(buttons, {
+                        {
+                            text = spec.label,
+                            align = "left",
+                            checked_func = function()
+                                return components[key] == true
+                            end,
+                            callback = function()
+                                components[key] = not components[key]
+                                if components[key] then
+                                    components[Constants.COMPONENTS.DOCSETTINGS] = true
+                                end
+                                refresh(1, row_idx)
+                            end,
+                        },
+                        {
+                            text = scope_label,
+                            width = sc(115),
+                            callback = function()
+                                closeDlg()
+                                UIManager:nextTick(function()
+                                    showBookScopeDialog{
+                                        current_mode = book_mode,
+                                        selected_folders = selected_folders,
+                                        on_confirm = function(new_mode, new_folders)
+                                            if new_mode then
+                                                book_mode = new_mode
+                                                selected_folders = new_folders or selected_folders
+                                                components[key] = true
+                                                components[Constants.COMPONENTS.DOCSETTINGS] = true
                                             end
                                             refresh(2, row_idx)
                                         end,
@@ -827,7 +997,7 @@ local function showComponentsSelectionDialog(opts)
                     closeDlg()
                     if on_done then
                         UIManager:nextTick(function()
-                            on_done(components)
+                            on_done(components, { book_mode = book_mode, selected_folders = selected_folders })
                         end)
                     end
                 end,
@@ -843,7 +1013,7 @@ local function showComponentsSelectionDialog(opts)
                 closeDlg()
                 if on_done then
                     UIManager:nextTick(function()
-                        on_done(components)
+                        on_done(components, { book_mode = book_mode, selected_folders = selected_folders })
                     end)
                 end
             end,
@@ -917,12 +1087,24 @@ function BackupUI.showCreateDialog(wizard_state)
             selected_fonts = sel_fonts,
             available_dicts = avail_dicts,
             selected_dicts = sel_dicts,
+            book_mode = s.book_backup_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS,
+            selected_folders = s.selected_book_folders or {},
             upload_to_cloud = (s.upload_to_cloud ~= false) and is_configured or false,
+            delete_local_after_cloud_upload = (s.delete_local_after_cloud_upload == true),
         }
     end
     if state.upload_to_cloud == nil then
         local is_configured = Cloud.isConfigured(s.cloud_provider)
         state.upload_to_cloud = (s.upload_to_cloud ~= false) and is_configured or false
+    end
+    if state.delete_local_after_cloud_upload == nil then
+        state.delete_local_after_cloud_upload = (s.delete_local_after_cloud_upload == true)
+    end
+    if not state.book_mode then
+        state.book_mode = s.book_backup_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS
+    end
+    if not state.selected_folders then
+        state.selected_folders = s.selected_book_folders or {}
     end
 
     local focus_state = createFocusState()
@@ -957,6 +1139,9 @@ function BackupUI.showCreateDialog(wizard_state)
         s.manual_backup_selected_patches = copySubSel(state.selected_patches)
         s.manual_backup_selected_fonts = copySubSel(state.selected_fonts)
         s.manual_backup_selected_dicts = copySubSel(state.selected_dicts)
+        s.book_backup_mode = state.book_mode
+        s.selected_book_folders = state.selected_folders
+        s.delete_local_after_cloud_upload = (state.delete_local_after_cloud_upload == true)
         savePluginSettings()
 
         local backup_dir = getEffectiveBackupDir()
@@ -964,89 +1149,162 @@ function BackupUI.showCreateDialog(wizard_state)
         local filename = archive_name .. "." .. state.chosen_format
         local full_archive_path = backup_dir .. "/" .. filename
 
-        local progress_dlg = BackupProgress:new{
-            title = _("Creating Backup Archive"),
-            subtitle = _("Preparing backup payload..."),
-            detail = "",
-            cancel_text = _("Cancel"),
-        }
-        progress_dlg:show()
-
-        local last_pbar_update = 0
-        local function setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
-            if not progress_dlg or progress_dlg.is_closed then return end
-            local now_t = os.clock()
-            local is_done = (curr_files >= total_files and total_files > 0) or (curr_bytes >= total_bytes and total_bytes > 0)
-            if not is_done and (now_t - last_pbar_update) < 1.0 then
-                return
-            end
-            last_pbar_update = now_t
-
-            local pct = (total_bytes > 0) and math.min(100, math.floor((curr_bytes / total_bytes) * 100)) or 0
-            local file_disp = current_path and current_path:match("([^/\\]+)$") or current_path or ""
-            local sub = string.format(_("Archiving (%d/%d - %s)"),
-                curr_files, math.max(total_files, 1), (util and util.getFriendlySize and util.getFriendlySize(curr_bytes) or tostring(curr_bytes)))
-            progress_dlg:update{
-                progress = pct,
-                subtitle = sub,
-                detail = file_disp,
+        local function runActualArchiving()
+            local progress_dlg = BackupProgress:new{
+                title = _("Creating Backup Archive"),
+                subtitle = _("Preparing backup payload..."),
+                detail = "",
+                cancel_text = _("Cancel"),
             }
+            progress_dlg:show()
+
+            local last_pbar_update = 0
+            local function setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                if not progress_dlg or progress_dlg.is_closed then return end
+                local now_t = os.clock()
+                local is_done = (curr_files >= total_files and total_files > 0) or (curr_bytes >= total_bytes and total_bytes > 0)
+                if not is_done and (now_t - last_pbar_update) < 1.0 then
+                    return
+                end
+                last_pbar_update = now_t
+
+                local pct = (total_bytes > 0) and math.min(100, math.floor((curr_bytes / total_bytes) * 100)) or 0
+                local file_disp = current_path and current_path:match("([^/\\]+)$") or current_path or ""
+                local sub = string.format(_("Archiving (%d/%d - %s)"),
+                    curr_files, math.max(total_files, 1), (util and util.getFriendlySize and util.getFriendlySize(curr_bytes) or tostring(curr_bytes)))
+                progress_dlg:update{
+                    progress = pct,
+                    subtitle = sub,
+                    detail = file_disp,
+                }
+            end
+
+            UIManager:nextTick(function()
+                local ok, res = ArchiverMgr.createBackup{
+                    archive_path = full_archive_path,
+                    format = state.chosen_format,
+                    components = state.components,
+                    selected_plugins = state.selected_plugins,
+                    selected_patches = state.selected_patches,
+                    selected_fonts = state.selected_fonts,
+                    selected_dictionaries = state.selected_dicts,
+                    book_mode = state.book_mode,
+                    selected_folders = state.selected_folders,
+                    backup_name = archive_name,
+                    data_dir = data_dir,
+                    books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
+                    books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
+                    is_canceled = function() return progress_dlg:isCanceled() end,
+                    on_progress = function(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                        setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                    end,
+                }
+
+                local was_canceled = progress_dlg:isCanceled()
+                progress_dlg:close()
+
+                local function showResultInfo(text, timeout)
+                    UIManager:show(InfoMessage:new{
+                        text = text,
+                        timeout = timeout,
+                        dismiss_callback = function()
+                            UIManager:setDirty("all", "ui")
+                        end,
+                    })
+                end
+
+                if was_canceled or (not ok and tostring(res):find("canceled")) then
+                    pcall(os.remove, full_archive_path)
+                    showResultInfo(_("Backup creation canceled."), 3)
+                elseif ok and type(res) == "table" then
+                    if s.retention_limit and s.retention_limit > 0 then
+                        Retention.prune(backup_dir, s.retention_limit)
+                    end
+
+                    local sz_str = Retention.formatSize(res.size or 0)
+                    local file_count = res.file_count or 0
+                    if state.upload_to_cloud then
+                        UIManager:nextTick(function()
+                            BackupUI.showCloudUploadDialog(full_archive_path)
+                        end)
+                    else
+                        showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"),
+                            filename, sz_str, file_count), 5)
+                    end
+                else
+                    showResultInfo(string.format(_("Failed to create backup:\n%s"), tostring(res)), 6)
+                end
+            end)
         end
 
-        UIManager:nextTick(function()
-            local ok, res = ArchiverMgr.createBackup{
-                archive_path = full_archive_path,
-                format = state.chosen_format,
-                components = state.components,
-                selected_plugins = state.selected_plugins,
-                selected_patches = state.selected_patches,
-                selected_fonts = state.selected_fonts,
-                selected_dictionaries = state.selected_dicts,
-                backup_name = archive_name,
-                data_dir = data_dir,
-                books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
-                books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
-                is_canceled = function() return progress_dlg:isCanceled() end,
-                on_progress = function(curr_files, total_files, curr_bytes, total_bytes, current_path)
-                    setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
-                end,
-            }
-
-            local was_canceled = progress_dlg:isCanceled()
-            progress_dlg:close()
-
-            local function showResultInfo(text, timeout)
-                UIManager:show(InfoMessage:new{
-                    text = text,
-                    timeout = timeout,
-                    dismiss_callback = function()
-                        UIManager:setDirty("all", "ui")
+        -- Pre-flight checks: storage headroom & large payload warning
+        local bdirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs()
+        local books_summary = nil
+        if state.components[Constants.COMPONENTS.BOOKS] then
+            books_summary = ArchiverMgr.getBooksSummary(data_dir, bdirs, nil, {
+                book_mode = state.book_mode,
+                selected_folders = state.selected_folders,
+            })
+            local needed_bytes = (books_summary and books_summary.total_size or 0) + Constants.DISK_SPACE_HEADROOM_BYTES
+            local free_space = Retention.getFreeDiskSpace(backup_dir)
+            if free_space and free_space < needed_bytes then
+                local space_box
+                space_box = ConfirmBox:new{
+                    text = string.format(_("Low disk space warning.\n\nFree space: %s\nEstimated required: %s\n\nContinue anyway?"),
+                        Retention.formatSize(free_space), Retention.formatSize(needed_bytes)),
+                    ok_text = _("Continue"),
+                    cancel_text = _("Cancel"),
+                    ok_callback = function()
+                        UIManager:close(space_box)
+                        if books_summary and books_summary.total_size > Constants.BOOK_LARGE_PAYLOAD_WARN_BYTES then
+                            local warn_box
+                            warn_box = ConfirmBox:new{
+                                text = string.format(_("Book files payload is large (%s).\n\nCreating and transferring this archive may take several minutes.\n\nContinue?"),
+                                    Retention.formatSize(books_summary.total_size)),
+                                ok_text = _("Continue"),
+                                cancel_text = _("Cancel"),
+                                ok_callback = function()
+                                    UIManager:close(warn_box)
+                                    UIManager:nextTick(runActualArchiving)
+                                end,
+                                cancel_callback = function()
+                                    UIManager:close(warn_box)
+                                end,
+                            }
+                            UIManager:show(warn_box)
+                        else
+                            UIManager:nextTick(runActualArchiving)
+                        end
                     end,
-                })
+                    cancel_callback = function()
+                        UIManager:close(space_box)
+                    end,
+                }
+                UIManager:show(space_box)
+                return
             end
 
-            if was_canceled or (not ok and tostring(res):find("canceled")) then
-                pcall(os.remove, full_archive_path)
-                showResultInfo(_("Backup creation canceled."), 3)
-            elseif ok and type(res) == "table" then
-                if s.retention_limit and s.retention_limit > 0 then
-                    Retention.prune(backup_dir, s.retention_limit)
-                end
-
-                local sz_str = Retention.formatSize(res.size or 0)
-                local file_count = res.file_count or 0
-                if state.upload_to_cloud then
-                    UIManager:nextTick(function()
-                        BackupUI.showCloudUploadDialog(full_archive_path)
-                    end)
-                else
-                    showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"),
-                        filename, sz_str, file_count), 5)
-                end
-            else
-                showResultInfo(string.format(_("Failed to create backup:\n%s"), tostring(res)), 6)
+            if books_summary and books_summary.total_size > Constants.BOOK_LARGE_PAYLOAD_WARN_BYTES then
+                local warn_box
+                warn_box = ConfirmBox:new{
+                    text = string.format(_("Book files payload is large (%s).\n\nCreating and transferring this archive may take several minutes.\n\nContinue?"),
+                        Retention.formatSize(books_summary.total_size)),
+                    ok_text = _("Continue"),
+                    cancel_text = _("Cancel"),
+                    ok_callback = function()
+                        UIManager:close(warn_box)
+                        UIManager:nextTick(runActualArchiving)
+                    end,
+                    cancel_callback = function()
+                        UIManager:close(warn_box)
+                    end,
+                }
+                UIManager:show(warn_box)
+                return
             end
-        end)
+        end
+
+        UIManager:nextTick(runActualArchiving)
     end
 
     local function getComponentSummary()
@@ -1097,8 +1355,14 @@ function BackupUI.showCreateDialog(wizard_state)
                             selected_fonts = state.selected_fonts,
                             available_dicts = state.available_dicts,
                             selected_dicts = state.selected_dicts,
-                            on_done = function(updated_components)
+                            book_mode = state.book_mode,
+                            selected_folders = state.selected_folders,
+                            on_done = function(updated_components, book_opts)
                                 state.components = updated_components
+                                if book_opts then
+                                    state.book_mode = book_opts.book_mode
+                                    state.selected_folders = book_opts.selected_folders
+                                end
                                 BackupUI.showCreateDialog(state)
                             end,
                         }
@@ -1197,22 +1461,42 @@ function BackupUI.showCreateDialog(wizard_state)
                     end,
                 }
             },
-            {
-                {
-                    text = _("Cancel"),
-                    callback = function()
-                        closeDialog()
-                    end,
-                },
-                {
-                    text = state.upload_to_cloud and _("Create & Upload") or _("Create Backup"),
-                    bold = true,
-                    callback = function()
-                        startBackupCreation(state.current_name)
-                    end,
-                },
-            }
         }
+
+        if is_configured and state.upload_to_cloud then
+            table.insert(buttons, {
+                {
+                    text = _("Delete Local Archive After Cloud Upload"),
+                    align = "left",
+                    checked_func = function()
+                        return state.delete_local_after_cloud_upload == true
+                    end,
+                    callback = function()
+                        state.delete_local_after_cloud_upload = not (state.delete_local_after_cloud_upload == true)
+                        local cur_s = getPluginSettings()
+                        cur_s.delete_local_after_cloud_upload = state.delete_local_after_cloud_upload
+                        savePluginSettings()
+                        refresh(1, 5)
+                    end,
+                }
+            })
+        end
+
+        table.insert(buttons, {
+            {
+                text = _("Cancel"),
+                callback = function()
+                    closeDialog()
+                end,
+            },
+            {
+                text = state.upload_to_cloud and _("Create & Upload") or _("Create Backup"),
+                bold = true,
+                callback = function()
+                    startBackupCreation(state.current_name)
+                end,
+            },
+        })
 
         local screen_w = (Device.screen and Device.screen.getWidth and Device.screen:getWidth()) or 600
         dialog = ButtonDialog:new{
@@ -1403,6 +1687,7 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
 
     local sanitize_toggle = not is_same
     local clean_slate_toggle = s.clean_slate_restore or false
+    local overwrite_books_toggle = false
 
     local allowed_components = inspect.components or {}
     local selected_components = {}
@@ -1468,8 +1753,9 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
                     local ok, msg, details = RestoreEngine.executeRestore(filepath, {
                         mode = mode,
                         clean_slate = clean_slate_toggle,
+                        overwrite_books = overwrite_books_toggle,
                         books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
-                books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
+                        books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
                         selected_components = selected_components,
                         selected_plugins = sel_plugins,
                         selected_patches = sel_patches,
@@ -1514,6 +1800,9 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
                         local detail_msg = ""
                         if stripped_count > 0 then
                             detail_msg = string.format(_("\n\nSanitized %d hardware keys for device compatibility."), stripped_count)
+                        end
+                        if details and details.books_restored and details.books_restored > 0 then
+                            detail_msg = detail_msg .. string.format(_("\n\nRestored %d book files (%d skipped)."), details.books_restored, details.books_skipped or 0)
                         end
                         BackupUI.showRestartConfirmation(_("Backup restored successfully!") .. detail_msg)
                     else
@@ -1617,6 +1906,23 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
                     end,
                 },
             },
+        }
+
+        if allowed_components[Constants.COMPONENTS.BOOKS] then
+            table.insert(buttons, {
+                {
+                    text = _("Overwrite Existing Books"),
+                    align = "left",
+                    checked_func = function() return overwrite_books_toggle end,
+                    callback = function()
+                        overwrite_books_toggle = not overwrite_books_toggle
+                        refresh(1, #buttons)
+                    end,
+                },
+            })
+        end
+
+        local action_buttons = {
             {
                 {
                     text = _("Beam to Device"),
@@ -1681,6 +1987,10 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
                 },
             },
         }
+
+        for _, btn_row in ipairs(action_buttons) do
+            table.insert(buttons, btn_row)
+        end
 
         dialog = ButtonDialog:new{
             title = details_title,
@@ -2249,6 +2559,18 @@ function BackupUI.getArchiveSettingsSubmenu(refresh_cb)
             end,
         },
         {
+            text = _("Delete Local Archive After Cloud Upload"),
+            keep_menu_open = true,
+            checked_func = function()
+                return s.delete_local_after_cloud_upload == true
+            end,
+            callback = function(touch_menu)
+                s.delete_local_after_cloud_upload = not (s.delete_local_after_cloud_upload == true)
+                savePluginSettings()
+                refreshMenuState(refresh_cb, touch_menu)
+            end,
+        },
+        {
             text = _("Clean Slate Restore (Remove unlisted plugins)"),
             keep_menu_open = true,
             checked_func = function()
@@ -2392,6 +2714,18 @@ function BackupUI.getCloudSettingsSubmenu(refresh_cb)
                 end,
                 callback = function(touch_menu)
                     s.upload_to_cloud = not (s.upload_to_cloud ~= false)
+                    savePluginSettings()
+                    refreshMenuState(refresh_cb, touch_menu)
+                end,
+            })
+            table.insert(items, {
+                text = _("Delete Local Archive After Cloud Upload"),
+                keep_menu_open = true,
+                checked_func = function()
+                    return s.delete_local_after_cloud_upload == true
+                end,
+                callback = function(touch_menu)
+                    s.delete_local_after_cloud_upload = not (s.delete_local_after_cloud_upload == true)
                     savePluginSettings()
                     refreshMenuState(refresh_cb, touch_menu)
                 end,
@@ -2640,11 +2974,23 @@ function BackupUI.getScheduledBackupSettingsSubmenu(refresh_cb)
         },
         {
             text_func = function()
-                return string.format(_("Last Backup: %s"), BackupScheduler.formatLastBackupTime(s.auto_backup_last_time))
+                return string.format(_("Last Scheduled Backup: %s"), BackupScheduler.formatLastBackupTime(s.auto_backup_last_time))
             end,
             keep_menu_open = true,
             enabled_func = function()
                 return false
+            end,
+        },
+        {
+            text = _("Run Scheduled Backup Now"),
+            keep_menu_open = true,
+            enabled_func = function()
+                return s.auto_backup_enabled == true
+            end,
+            callback = function(touch_menu)
+                BackupScheduler.executeQuickBackup({}, function()
+                    refreshMenuState(refresh_cb, touch_menu)
+                end)
             end,
         },
         {
@@ -2898,7 +3244,7 @@ function BackupUI.showBeamSendDialog(filepath, on_finish_cb)
         if file_size > max_beam_size then
             local size_str = Retention.formatSize(file_size)
             UIManager:show(InfoMessage:new{
-                text = string.format(_("This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with reading statistics, dictionaries, or fonts, please transfer via USB or create a lighter backup."), size_str),
+                text = string.format(_("This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with book files, reading statistics, dictionaries, or fonts, please transfer via Cloud Storage, USB, or create a lighter backup."), size_str),
                 timeout = 8,
             })
             if on_finish_cb then UIManager:nextTick(on_finish_cb) end
@@ -3937,6 +4283,9 @@ function BackupUI.showCloudUploadDialog(filepath, on_finish_cb)
                 end
 
                 if ok then
+                    if s.delete_local_after_cloud_upload then
+                        pcall(os.remove, filepath)
+                    end
                     local filename = filepath:match("([^/\\]+)$") or "backup archive"
                     UIManager:show(InfoMessage:new{
                         text = string.format(_("Backup uploaded to %s successfully!\n\nFile: %s"), Cloud.getProviderLabel(provider), filename),

@@ -769,4 +769,105 @@ describe("backup_restore", function()
             UIManager.close = orig_close
         end)
     end)
+
+    describe("Book files restore and zero-staging streaming", function()
+        local test_root = "/tmp/test_book_restore_env"
+        local archive_path = test_root .. "/books_test_archive.tar"
+        local library_dir = test_root .. "/library"
+
+        before_each(function()
+            os.execute("rm -rf " .. test_root)
+            os.execute("mkdir -p " .. test_root)
+            os.execute("mkdir -p " .. library_dir)
+
+            -- Build a test archive with a book
+            local writer = ArchiverMgr.TarWriter:new()
+            writer:open(archive_path)
+            local book_content = "binary-book-stream-payload-for-restore-test"
+            writer:addFileFromMemory("books/primary/Novels/SciFi/Dune.epub", book_content)
+            local Manifest = require("backup_manifest")
+            local mf = Manifest.create{
+                backup_name = "test_books",
+                format = "tar",
+                components = { [Constants.COMPONENTS.BOOKS] = true },
+                books_summary = { count = 1, total_size = #book_content, mode = "all" },
+            }
+            writer:addFileFromMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(mf))
+            writer:close()
+        end)
+
+        after_each(function()
+            os.execute("rm -rf " .. test_root)
+        end)
+
+        it("inspectArchive extracts books_summary from manifest", function()
+            local inspect = RestoreEngine.inspectArchive(archive_path)
+            assert.is_not_nil(inspect)
+            assert.is_not_nil(inspect.books_summary)
+            assert.are.equal(1, inspect.books_summary.count)
+            assert.are.equal("all", inspect.books_summary.mode)
+        end)
+
+        it("extracts books directly to destination library without staging", function()
+            local resolve_dest_fn = function(entry_path)
+                local rel = entry_path:match("^books/primary/(.+)$")
+                if rel then return library_dir .. "/" .. rel end
+                return nil
+            end
+
+            local ok, res = ArchiverMgr.extractBooksDirect(archive_path, resolve_dest_fn, {
+                overwrite_books = false,
+            })
+            assert.is_true(ok)
+            assert.are.equal(1, res.extracted)
+            assert.are.equal(0, res.skipped)
+
+            local dest_file = library_dir .. "/Novels/SciFi/Dune.epub"
+            local f = io.open(dest_file, "r")
+            assert.is_not_nil(f)
+            local data = f:read("*a")
+            f:close()
+            assert.are.equal("binary-book-stream-payload-for-restore-test", data)
+        end)
+
+        it("skips existing books by default and overwrites when overwrite_books is true", function()
+            local resolve_dest_fn = function(entry_path)
+                local rel = entry_path:match("^books/primary/(.+)$")
+                if rel then return library_dir .. "/" .. rel end
+                return nil
+            end
+
+            -- Pre-create destination file with different content
+            os.execute("mkdir -p " .. library_dir .. "/Novels/SciFi")
+            local dest_file = library_dir .. "/Novels/SciFi/Dune.epub"
+            local f = io.open(dest_file, "w")
+            if f then f:write("existing-precreated-content"); f:close() end
+
+            -- Default: skip existing book
+            local ok1, res1 = ArchiverMgr.extractBooksDirect(archive_path, resolve_dest_fn, {
+                overwrite_books = false,
+            })
+            assert.is_true(ok1)
+            assert.are.equal(0, res1.extracted)
+            assert.are.equal(1, res1.skipped)
+
+            local f1 = io.open(dest_file, "r")
+            local data1 = f1:read("*a")
+            f1:close()
+            assert.are.equal("existing-precreated-content", data1)
+
+            -- Overwrite enabled: replaces existing book
+            local ok2, res2 = ArchiverMgr.extractBooksDirect(archive_path, resolve_dest_fn, {
+                overwrite_books = true,
+            })
+            assert.is_true(ok2)
+            assert.are.equal(1, res2.extracted)
+            assert.are.equal(0, res2.skipped)
+
+            local f2 = io.open(dest_file, "r")
+            local data2 = f2:read("*a")
+            f2:close()
+            assert.are.equal("binary-book-stream-payload-for-restore-test", data2)
+        end)
+    end)
 end)
