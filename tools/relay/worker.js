@@ -14,6 +14,9 @@
 const MAX_KV_CHUNK_SIZE = 20 * 1024 * 1024; // 20MB chunks (Cloudflare KV limit is 25MB)
 const EXPIRATION_TTL = 900; // 15 minutes (Cloudflare automatically purges keys)
 
+// Anything from the address bar or a provider's reply must pass through this before going into HTML.
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -58,6 +61,41 @@ export default {
     // Securely exchanges device codes & refreshes tokens without exposing
     // client_secret to client apps or git repositories.
     // -------------------------------------------------------------------------
+
+    // Init Device Flow (browser CORS pass-through): POST /api/oauth/gdrive/init
+    if (path === '/api/oauth/gdrive/init' && request.method === 'POST') {
+      let payload = {};
+      try {
+        payload = await request.json();
+      } catch (_) {}
+
+      const clientId = payload.client_id || env.GDRIVE_CLIENT_ID || '444320595925-2mlkslggov1f25qv45th2tq3dl466f9u.apps.googleusercontent.com';
+      const scope = payload.scope || 'https://www.googleapis.com/auth/drive.file';
+      const form = new URLSearchParams();
+      form.set('client_id', clientId);
+      form.set('scope', scope);
+
+      try {
+        const gResp = await fetch('https://oauth2.googleapis.com/device/code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+        });
+        const gData = await gResp.text();
+        return new Response(gData, {
+          status: gResp.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({
+          error: 'relay_error',
+          error_description: 'Failed to contact Google OAuth: ' + (err.message || String(err)),
+        }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     // Poll Token endpoint: POST /api/oauth/gdrive/poll
     if (path === '/api/oauth/gdrive/poll' && request.method === 'POST') {
@@ -174,6 +212,141 @@ export default {
     }
 
     // -------------------------------------------------------------------------
+    // OAuth2 Relay for Microsoft OneDrive (browser CORS pass-through)
+    // Public client device authorization grant (consumers tenant).
+    // -------------------------------------------------------------------------
+
+    // Init Device Flow: POST /api/oauth/onedrive/init
+    if (path === '/api/oauth/onedrive/init' && request.method === 'POST') {
+      let payload = {};
+      try {
+        payload = await request.json();
+      } catch (_) {}
+
+      const clientId = payload.client_id || env.ONEDRIVE_CLIENT_ID || '982359c5-d74b-408c-8ff0-7d43c678195e';
+      const scope = payload.scope || 'Files.ReadWrite offline_access';
+      const form = new URLSearchParams();
+      form.set('client_id', clientId);
+      form.set('scope', scope);
+
+      try {
+        const msResp = await fetch('https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+        });
+        const msData = await msResp.text();
+        return new Response(msData, {
+          status: msResp.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({
+          error: 'relay_error',
+          error_description: 'Failed to contact Microsoft OAuth: ' + (err.message || String(err)),
+        }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // Poll Token endpoint: POST /api/oauth/onedrive/poll
+    if (path === '/api/oauth/onedrive/poll' && request.method === 'POST') {
+      let payload = {};
+      try {
+        payload = await request.json();
+      } catch (_) {}
+
+      const deviceCode = payload.device_code || url.searchParams.get('device_code');
+      if (!deviceCode) {
+        return new Response(JSON.stringify({
+          error: 'invalid_request',
+          error_description: 'Missing device_code parameter',
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const clientId = payload.client_id || env.ONEDRIVE_CLIENT_ID || '982359c5-d74b-408c-8ff0-7d43c678195e';
+      const form = new URLSearchParams();
+      form.set('client_id', clientId);
+      form.set('device_code', deviceCode);
+      form.set('grant_type', 'urn:ietf:params:oauth:grant-type:device_code');
+
+      try {
+        const msResp = await fetch('https://login.microsoftonline.com/consumers/oauth2/v2.0/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+        });
+        const msData = await msResp.text();
+        return new Response(msData, {
+          status: msResp.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({
+          error: 'relay_error',
+          error_description: 'Failed to contact Microsoft OAuth: ' + (err.message || String(err)),
+        }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // Refresh Token endpoint: POST /api/oauth/onedrive/refresh
+    if (path === '/api/oauth/onedrive/refresh' && request.method === 'POST') {
+      let payload = {};
+      try {
+        payload = await request.json();
+      } catch (_) {}
+
+      const refreshToken = payload.refresh_token || url.searchParams.get('refresh_token');
+      if (!refreshToken) {
+        return new Response(JSON.stringify({
+          error: 'invalid_request',
+          error_description: 'Missing refresh_token parameter',
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const clientId = payload.client_id || env.ONEDRIVE_CLIENT_ID || '982359c5-d74b-408c-8ff0-7d43c678195e';
+      const form = new URLSearchParams();
+      form.set('client_id', clientId);
+      form.set('refresh_token', refreshToken);
+      form.set('grant_type', 'refresh_token');
+      if (payload.scope) {
+        form.set('scope', payload.scope);
+      }
+
+      try {
+        const msResp = await fetch('https://login.microsoftonline.com/consumers/oauth2/v2.0/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+        });
+        const msData = await msResp.text();
+        return new Response(msData, {
+          status: msResp.status,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({
+          error: 'relay_error',
+          error_description: 'Failed to contact Microsoft OAuth: ' + (err.message || String(err)),
+        }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // -------------------------------------------------------------------------
     // OAuth2 Relay for Dropbox (Bridge for headless devices)
     // Converts Dropbox authorization code flow into a device-friendly PIN flow.
     // -------------------------------------------------------------------------
@@ -228,7 +401,7 @@ export default {
       return new Response(`<!DOCTYPE html><html>
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Connect Dropbox to KOReader</title>
+        <title>Connect Dropbox</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif; background: #f5f5f7; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
           .card { background: #fff; padding: 36px 28px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); max-width: 380px; width: 100%; text-align: center; }
@@ -243,7 +416,7 @@ export default {
       <body>
         <div class="card">
           <h2>Connect Dropbox</h2>
-          <p>Enter the 8-character code shown on your e-reader screen:</p>
+          <p>Enter the 8-character code shown in your app or on your e-reader:</p>
           <form action="/link" method="GET">
             <input type="text" name="session" placeholder="XXXXXXXX" maxlength="12" autofocus required />
             <button type="submit">Authorize with Dropbox</button>
@@ -280,8 +453,8 @@ export default {
       if (error) {
         return new Response(`<!DOCTYPE html><html><body style="font-family:sans-serif;text-align:center;padding:50px;">
           <h2>❌ Authorization Error</h2>
-          <p>${errorDesc || error}</p>
-          <p>Please return to KOReader and try again.</p>
+          <p>${escapeHtml(errorDesc || error)}</p>
+          <p>Please return to where you started and try again.</p>
         </body></html>`, {
           status: 400,
           headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -296,7 +469,7 @@ export default {
       if (!sessionDataStr) {
         return new Response(`<!DOCTYPE html><html><body style="font-family:sans-serif;text-align:center;padding:50px;">
           <h2>❌ Session Expired</h2>
-          <p>The authorization session has expired. Please restart the connection on your e-reader.</p>
+          <p>The authorization session has expired. Please start the connection again from your app or e-reader.</p>
         </body></html>`, {
           status: 400,
           headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -331,9 +504,9 @@ export default {
           return new Response(`<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;text-align:center;padding:60px 20px;background:#f9f9f9;">
             <div style="max-width:420px;margin:0 auto;background:#fff;padding:40px;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.08);">
               <div style="font-size:48px;margin-bottom:16px;">✅</div>
-              <h2 style="margin:0 0 12px;color:#1e1e1e;">KOReader Connected!</h2>
-              <p style="color:#555;font-size:16px;line-height:1.5;">Dropbox has been successfully authorized for KOReader Backup.</p>
-              <p style="color:#888;font-size:14px;margin-top:24px;">You can now close this tab and return to your e-reader.</p>
+              <h2 style="margin:0 0 12px;color:#1e1e1e;">Dropbox Connected!</h2>
+              <p style="color:#555;font-size:16px;line-height:1.5;">Your Dropbox sign-in is complete.</p>
+              <p style="color:#888;font-size:14px;margin-top:24px;">You can close this tab and return to where you started.</p>
             </div>
           </body></html>`, {
             headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -341,7 +514,7 @@ export default {
         } else {
           return new Response(`<!DOCTYPE html><html><body style="font-family:sans-serif;text-align:center;padding:50px;">
             <h2>❌ Token Exchange Failed</h2>
-            <p>${tokenData.error_description || tokenData.error || 'Unknown error'}</p>
+            <p>${escapeHtml(tokenData.error_description || tokenData.error || 'Unknown error')}</p>
           </body></html>`, {
             status: 400,
             headers: { 'Content-Type': 'text/html; charset=utf-8' },
