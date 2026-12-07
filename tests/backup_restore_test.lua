@@ -924,6 +924,33 @@ describe("backup_restore", function()
             assert.are.equal(300, _G.G_reader_settings.data.screen_dpi)
         end)
 
+        it("never leaves settings.reader.lua inside data_dir/settings and removes a stray copy (issue #23)", function()
+            -- A stray copy from an earlier plugin version
+            writeFile(data_dir .. "/settings/settings.reader.lua", "return { stale = true }")
+
+            local archive_path = backup_dir .. "/stray_settings_backup.tar"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+            writer:addMemory("settings/settings.reader.lua", Sanitizer.dumpSettings({ font_size = 33 }))
+            writer:addMemory("settings/gestures.lua", "return {}")
+            local manifest = Manifest.create{
+                backup_name = "Stray Settings Backup",
+                components = { [Constants.COMPONENTS.SETTINGS] = true },
+            }
+            writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
+            writer:close()
+
+            local ok = RestoreEngine.executeRestore(archive_path, {
+                mode = Sanitizer.MODE_SANITIZED,
+                selected_components = { [Constants.COMPONENTS.SETTINGS] = true },
+            })
+            assert.is_true(ok)
+
+            assert.are.equal(33, _G.G_reader_settings.data.font_size)
+            assert.are.equal("file", lfs_mode(data_dir .. "/settings.reader.lua"))
+            assert.are.equal("file", lfs_mode(data_dir .. "/settings/gestures.lua"))
+            assert.is_nil(lfs_mode(data_dir .. "/settings/settings.reader.lua"))
+        end)
+
         it("selectively restores only chosen plugins and patches", function()
             local test_archive = "/tmp/test_selective_restore.tar"
             local writer = ArchiverMgr.createWriter(test_archive, "tar")

@@ -1327,8 +1327,15 @@ function ArchiverMgr.createBackup(options)
 
         local pending_entries = {}
         local total_bytes = 0
+        -- Archive paths already collected. The first file collected for a path wins,
+        -- so the archive never holds two entries with the same name (issue #23).
+        local seen_entries = {}
 
         local function collectDiskFile(entry_path, disk_path)
+            if seen_entries[entry_path] then
+                return
+            end
+            seen_entries[entry_path] = true
             local sz = 0
             if lfs and lfs.attributes then
                 local attr = lfs.attributes(disk_path)
@@ -1354,7 +1361,13 @@ function ArchiverMgr.createBackup(options)
             end
             local s_dir = data_dir .. "/settings"
             if lfs and lfs.attributes and lfs.attributes(s_dir, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(s_dir, "settings", false, true))
+                -- KOReader reads settings.reader.lua from the data dir root only. A copy
+                -- inside settings/ is a stale leftover and must never shadow the live file.
+                for _, f in ipairs(ArchiverMgr.scanDirectory(s_dir, "settings", false, true)) do
+                    if f.archive_path ~= "settings/settings.reader.lua" then
+                        collectDiskFile(f.archive_path, f.disk_path)
+                    end
+                end
             end
         end
 
@@ -1801,14 +1814,17 @@ function ArchiverMgr.extractArchive(archive_path, dest_dir, on_progress, is_canc
     local util = require("util")
     util.makePath(dest_dir)
 
-    -- First count entries for progress
+    -- First count entries for progress. Older backups can hold the same path twice
+    -- (issue #23); keep only the first, which is the one createBackup collected first.
     local entries = {}
+    local seen_paths = {}
     for entry in reader:iterate() do
         if is_canceled and is_canceled() then
             reader:close()
             return false, "canceled"
         end
-        if not filter_fn or filter_fn(entry.path) then
+        if not seen_paths[entry.path] and (not filter_fn or filter_fn(entry.path)) then
+            seen_paths[entry.path] = true
             table.insert(entries, entry.path)
         end
     end

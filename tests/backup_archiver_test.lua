@@ -101,6 +101,65 @@ describe("backup_archiver", function()
             assert.is_not_nil(content:find("manifest.json"))
         end)
 
+        it("archives settings.reader.lua once, from the data dir root, despite a stray copy in settings/ (issue #23)", function()
+            local data_dir = "/tmp/test_dup_settings_data"
+            os.execute("rm -rf " .. data_dir)
+            os.execute("mkdir -p " .. data_dir .. "/settings")
+            local live = io.open(data_dir .. "/settings.reader.lua", "w")
+            live:write("return { which = \"live\" }")
+            live:close()
+            local stray = io.open(data_dir .. "/settings/settings.reader.lua", "w")
+            stray:write("return { which = \"stray\" }")
+            stray:close()
+            local other = io.open(data_dir .. "/settings/plugin_settings.lua", "w")
+            other:write("return {}")
+            other:close()
+
+            local ok, res = ArchiverMgr.createBackup{
+                archive_path = test_out,
+                format = "tar",
+                backup_name = "test_dup_settings",
+                data_dir = data_dir,
+                components = { settings = true },
+            }
+            assert.is_true(ok, res)
+
+            local reader = ArchiverMgr.TarReader:new()
+            assert.is_true(reader:open(test_out))
+            local counts = {}
+            for _, e in ipairs(reader.entries) do
+                counts[e.path] = (counts[e.path] or 0) + 1
+            end
+            for path, n in pairs(counts) do
+                assert.are.equal(1, n, "duplicate archive entry: " .. path)
+            end
+            assert.are.equal(1, counts["settings/settings.reader.lua"])
+            assert.are.equal(1, counts["settings/plugin_settings.lua"])
+            assert.are.equal("return { which = \"live\" }", reader:extractToMemory("settings/settings.reader.lua"))
+            reader:close()
+
+            os.execute("rm -rf " .. data_dir)
+        end)
+
+        it("extractArchive keeps the first of duplicate entries in legacy archives (issue #23)", function()
+            local dest_dir = "/tmp/test_dup_extract_dest"
+            os.execute("rm -rf " .. dest_dir)
+            local writer = ArchiverMgr.createWriter(test_out, "tar")
+            assert.is_true(writer:addMemory("settings/settings.reader.lua", "return { which = \"live\" }"))
+            assert.is_true(writer:addMemory("settings/settings.reader.lua", "return { which = \"stale\" }"))
+            writer:close()
+
+            local ok, err = ArchiverMgr.extractArchive(test_out, dest_dir)
+            assert.is_true(ok, err)
+            local f = io.open(dest_dir .. "/settings/settings.reader.lua", "rb")
+            assert.is_not_nil(f)
+            local content = f:read("*all")
+            f:close()
+            assert.are.equal("return { which = \"live\" }", content)
+
+            os.execute("rm -rf " .. dest_dir)
+        end)
+
         it("creates backup with patches and tracks patch_list", function()
             local lfs = require("libs/libkoreader-lfs")
             local data_dir = "/tmp/test_patch_backup_data"
@@ -162,7 +221,7 @@ describe("backup_archiver", function()
             local lfs = require("libs/libkoreader-lfs")
             local data_dir = "/tmp/test_stats_backup_data"
             os.execute("mkdir -p " .. data_dir .. "/settings")
-            local sf = io.open(data_dir .. "/settings/settings.reader.lua", "w")
+            local sf = io.open(data_dir .. "/settings.reader.lua", "w")
             if sf then sf:write("return {}"); sf:close() end
             local stat_f = io.open(data_dir .. "/settings/statistics.sqlite3", "w")
             if stat_f then stat_f:write("fake_statistics_db"); stat_f:close() end

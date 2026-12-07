@@ -650,7 +650,13 @@ local function executeRestoreUnsafe(archive_path, options)
         -- Process plugin-specific settings directory (excluding stats databases and bookinfo cache)
         local staged_settings_dir = staging_dir .. "/settings"
         if lfs.attributes(staged_settings_dir, "mode") == "directory" then
-            local exclude_fn = function(name)
+            local exclude_fn = function(name, is_root)
+                -- settings.reader.lua was already applied (sanitized) to the data dir root
+                -- above. Copying it into settings/ leaves a stale file that later backups
+                -- picked up as a duplicate entry (issue #23).
+                if is_root and name == "settings.reader.lua" then
+                    return true
+                end
                 -- Statistics and vocabulary databases are managed by the HISTORY component
                 if name:match("^statistics%.sqlite3") or name:match("^vocabulary_builder%.sqlite3") then
                     return true
@@ -661,6 +667,13 @@ local function executeRestoreUnsafe(archive_path, options)
                 return false
             end
             RestoreEngine.copyDir(staged_settings_dir, data_dir .. "/settings", exclude_fn)
+        end
+
+        -- Remove a stray settings/settings.reader.lua left by earlier plugin versions.
+        -- KOReader never reads it; it only shadowed the live file in later backups.
+        local stray_settings = data_dir .. "/settings/settings.reader.lua"
+        if lfs.attributes(stray_settings, "mode") == "file" then
+            os.remove(stray_settings)
         end
     end
 
