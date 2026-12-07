@@ -51,6 +51,7 @@ if not ok_geom or not Geom then Geom = nil end
 
 local Localization = require("localization_backup")
 local _ = Localization:getHelper()
+local BackupConductor = require("backup_conductor")
 
 local function sc(n)
     if Device and Device.screen and Device.screen.scaleBySize then
@@ -384,6 +385,7 @@ function BackupProgress:show()
     if UIManager and UIManager.show then
         UIManager:show(self, "ui")
     end
+    BackupConductor.trackWidget(self)
 end
 
 --- Atomically updates progress bar, subtitle, detail text, and/or cancelable state in a single call.
@@ -528,6 +530,7 @@ end
 function BackupProgress:close()
     if self.is_closed then return end
     self.is_closed = true
+    BackupConductor.untrackWidget(self)
     local dirty_region = self:getDialogDimen()
     if UIManager and UIManager.close then
         UIManager:close(self, "flashui", dirty_region)

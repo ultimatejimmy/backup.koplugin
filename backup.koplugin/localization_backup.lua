@@ -232,6 +232,14 @@ function Localization:ensureInit()
     end
 end
 
+--- Releases cached parsed .po translations during critical memory pressure.
+-- Calling t() transparently re-initializes and reloads on next access.
+function Localization:evictCache()
+    self.translations = {}
+    self.available_languages = {}
+    self.initialized = false
+end
+
 -- Discover available .po files
 function Localization:discoverLanguages()
     local lang_dir = self.path .. "/languages"

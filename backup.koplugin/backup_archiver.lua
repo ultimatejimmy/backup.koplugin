@@ -17,6 +17,7 @@ end
 local ok_arch, Archiver = pcall(require, "ffi/archiver")
 local ok_ds, DataStorage = pcall(require, "datastorage")
 local ok_util, util = pcall(require, "util")
+local ok_logger, logger = pcall(require, "logger")
 
 local cached_libarchive = nil
 
@@ -1159,6 +1160,56 @@ function ArchiverMgr.createWriter(filepath, format)
     }
 end
 
+--- Writes a self-contained, transactionally consistent copy of a live SQLite
+-- database to dest_path using VACUUM INTO. The copy has no -wal/-shm companions,
+-- so it can't be paired with a write-ahead log from a different moment.
+-- @return boolean ok, string|nil err
+function ArchiverMgr.snapshotSqliteDatabase(src_path, dest_path)
+    if not lfs or not lfs.attributes or lfs.attributes(src_path, "mode") ~= "file" then
+        return false, "Source database not found"
+    end
+    local ok_sq3, SQ3 = pcall(require, "ljsqlite3")
+    if not ok_sq3 or not SQ3 or type(SQ3.open) ~= "function" then
+        return false, "SQLite library unavailable"
+    end
+    os.remove(dest_path)
+    local ok_open, db = pcall(SQ3.open, src_path)
+    if not ok_open or not db then
+        return false, "Cannot open database: " .. tostring(db)
+    end
+    local escaped = dest_path:gsub("'", "''")
+    local ok_vac, vac_err = pcall(function() db:exec("VACUUM INTO '" .. escaped .. "';") end)
+    pcall(function() db:close() end)
+    if not ok_vac then
+        os.remove(dest_path)
+        return false, "VACUUM INTO failed: " .. tostring(vac_err)
+    end
+    local f = io.open(dest_path, "rb")
+    local header = f and f:read(16)
+    if f then f:close() end
+    if header ~= "SQLite format 3\0" then
+        os.remove(dest_path)
+        return false, "Snapshot is not a valid SQLite database"
+    end
+    return true
+end
+
+local function removeTree(dir_path)
+    if not lfs or not lfs.attributes or lfs.attributes(dir_path, "mode") ~= "directory" then return end
+    for item in lfs.dir(dir_path) do
+        if item ~= "." and item ~= ".." then
+            local full = dir_path .. "/" .. item
+            if lfs.attributes(full, "mode") == "directory" then
+                removeTree(full)
+            else
+                os.remove(full)
+            end
+        end
+    end
+    if lfs.rmdir then lfs.rmdir(dir_path) else os.remove(dir_path) end
+end
+ArchiverMgr.removeTree = removeTree
+
 --- Creates a complete backup archive according to component selection.
 -- @param options table:
 --   - archive_path string (required)
@@ -1197,6 +1248,10 @@ function ArchiverMgr.createBackup(options)
     if not writer then
         return false, err or "Failed to initialize archive writer"
     end
+
+    -- Temporary home for consistent SQLite snapshots; removed once the archive is written
+    local db_snapshot_dir = data_dir .. "/cache/backup_db_snapshot"
+    removeTree(db_snapshot_dir)
 
     local ok_run, run_res = pcall(function()
         local plugin_descriptors = {}
@@ -1320,11 +1375,36 @@ function ArchiverMgr.createBackup(options)
             end
             local s_dir = data_dir .. "/settings"
             if lfs and lfs.attributes and lfs.attributes(s_dir, "mode") == "directory" then
-                for item in lfs.dir(s_dir) do
-                    if item:match("^statistics%.sqlite3") or item:match("^vocabulary_builder%.sqlite3") then
-                        local full_path = s_dir .. "/" .. item
-                        if lfs.attributes(full_path, "mode") == "file" then
-                            collectDiskFile("settings/" .. item, full_path)
+                for _, db_name in ipairs(Constants.HISTORY_DATABASES) do
+                    local db_path = s_dir .. "/" .. db_name
+                    if lfs.attributes(db_path, "mode") == "file" then
+                        -- Preferred: one consistent file via VACUUM INTO (no -wal to mismatch)
+                        if ok_util and util and util.makePath then util.makePath(db_snapshot_dir) end
+                        local snap_path = db_snapshot_dir .. "/" .. db_name
+                        local ok_snap, snap_err = ArchiverMgr.snapshotSqliteDatabase(db_path, snap_path)
+                        if ok_snap then
+                            collectDiskFile("settings/" .. db_name, snap_path)
+                        else
+                            -- Fallback: checkpoint, then archive the database and its WAL (never -shm)
+                            if ok_logger and logger then
+                                logger.warn("Backup: SQLite snapshot failed for", db_name, ":", tostring(snap_err))
+                            end
+                            local ok_sq3, SQ3 = pcall(require, "ljsqlite3")
+                            if ok_sq3 and SQ3 and type(SQ3.open) == "function" then
+                                pcall(function()
+                                    local db = SQ3.open(db_path)
+                                    if db then
+                                        db:exec("PRAGMA wal_checkpoint(TRUNCATE);")
+                                        db:close()
+                                    end
+                                end)
+                            end
+                            collectDiskFile("settings/" .. db_name, db_path)
+                            local wal_path = db_path .. "-wal"
+                            local wal_size = lfs.attributes(wal_path, "size")
+                            if wal_size and wal_size > 0 then
+                                collectDiskFile("settings/" .. db_name .. "-wal", wal_path)
+                            end
                         end
                     end
                 end
@@ -1467,6 +1547,8 @@ function ArchiverMgr.createBackup(options)
 
         return total_files_added
     end)
+
+    removeTree(db_snapshot_dir)
 
     if not ok_run then
         pcall(function() writer:close() end)

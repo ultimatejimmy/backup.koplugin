@@ -236,6 +236,7 @@ local test_files = {
     "backup_ui_settings_menu_test.lua",
     "backup_ui_manual_selection_test.lua",
     "backup_scheduler_test.lua",
+    "backup_conductor_test.lua",
 }
 
 if arg and arg[1] then

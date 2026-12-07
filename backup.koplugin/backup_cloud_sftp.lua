@@ -14,6 +14,7 @@ end
 local Localization = require("localization_backup")
 local _ = Localization:getHelper()
 local Constants = require("backup_constants")
+local BackupConductor = require("backup_conductor")
 
 local SFTP = {}
 
@@ -23,15 +24,28 @@ end
 
 --- Checks if the sftp command-line client is available on the device.
 local _cached_available = nil
+local _cached_sshpass_available = nil
 function SFTP.isAvailable()
     if _cached_available ~= nil then
         return _cached_available
     end
+    BackupConductor.prepareForSubProcess()
     -- Check via which or where
     local check_cmd = (package.config:sub(1, 1) == "\\") and "where sftp >nul 2>nul" or "which sftp >/dev/null 2>&1"
     local res = os.execute(check_cmd)
     _cached_available = (res == 0 or res == true)
     return _cached_available
+end
+
+local function isSshpassAvailable()
+    if _cached_sshpass_available ~= nil then
+        return _cached_sshpass_available
+    end
+    BackupConductor.prepareForSubProcess()
+    local check_pass = (package.config:sub(1, 1) == "\\") and "where sshpass >nul 2>nul" or "which sshpass >/dev/null 2>&1"
+    local res = os.execute(check_pass)
+    _cached_sshpass_available = (res == 0 or res == true)
+    return _cached_sshpass_available
 end
 
 --- Builds command-line invocation for sftp batch mode.
@@ -81,13 +95,11 @@ local function runSftpBatch(opts, commands)
     local full_cmd = table.concat(args, " ") .. " > " .. string.format("%q", out_file) .. " 2>&1"
 
     -- Support sshpass if password is provided and sshpass exists
-    if opts.password and opts.password ~= "" then
-        local check_pass = (package.config:sub(1, 1) == "\\") and "where sshpass >nul 2>nul" or "which sshpass >/dev/null 2>&1"
-        if os.execute(check_pass) == 0 then
-            full_cmd = "sshpass -p " .. string.format("%q", opts.password) .. " " .. full_cmd
-        end
+    if opts.password and opts.password ~= "" and isSshpassAvailable() then
+        full_cmd = "sshpass -p " .. string.format("%q", opts.password) .. " " .. full_cmd
     end
 
+    BackupConductor.prepareForSubProcess()
     local code = os.execute(full_cmd)
     local output = ""
     local f_out = io.open(out_file, "r")

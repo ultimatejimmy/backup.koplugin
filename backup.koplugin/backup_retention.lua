@@ -5,6 +5,7 @@ Manages backup discovery, file statistics, metadata caching, and rolling retenti
 
 local Constants = require("backup_constants")
 local ArchiverMgr = require("backup_archiver")
+local BackupConductor = require("backup_conductor")
 
 local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
 if not ok_lfs or not lfs then
@@ -80,6 +81,7 @@ function Retention.getFreeDiskSpace(path)
         return nil
     end
 
+    BackupConductor.prepareForSubProcess()
     local cmd = string.format("df -Pk %q 2>/dev/null", probe)
     local ok_p, pipe = pcall(io.popen, cmd)
     if not ok_p or not pipe then return nil end

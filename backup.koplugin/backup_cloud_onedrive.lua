@@ -484,6 +484,8 @@ function OneDrive.upload(local_path, opts, callback)
                 -- Intermediate chunks return 202 Accepted; final chunk returns 200 or 201 Created
                 if code_c == 200 or code_c == 201 or code_c == 202 then
                     offset = offset + #chunk_data
+                    chunk_data = nil
+                    collectgarbage("step", 128)
                     if opts.on_progress then
                         opts.on_progress(math.min(offset, file_size), file_size, "uploading")
                     end

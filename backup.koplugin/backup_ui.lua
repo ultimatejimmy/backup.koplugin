@@ -56,6 +56,7 @@ local BackupProgress = require("backup_progress")
 local WebDAV = require("backup_cloud_webdav")
 local FTP = require("backup_cloud_ftp")
 local SFTP = require("backup_cloud_sftp")
+local BackupConductor = require("backup_conductor")
 
 local ok_size, Size = pcall(require, "ui/size")
 if not ok_size or not Size then
@@ -162,6 +163,9 @@ local function createFocusState()
 end
 
 local _asset_path_cache = {}
+function BackupUI._clearAssetCache()
+    _asset_path_cache = {}
+end
 local function getAssetPath(filename)
     if _asset_path_cache[filename] then
         return _asset_path_cache[filename]
@@ -445,6 +449,7 @@ function BackupUI.showMainMenu()
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -525,6 +530,7 @@ function BackupUI.showMainMenu()
         buttons = buttons,
     }
     UIManager:show(dialog)
+    BackupConductor.trackWidget(dialog)
 end
 
 -- --------------------------------------------------------------------------
@@ -550,6 +556,7 @@ local function showItemSelectionDialog(opts)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -567,6 +574,7 @@ local function showItemSelectionDialog(opts)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
 
@@ -646,6 +654,7 @@ local function showItemSelectionDialog(opts)
         }
         focus_state:wrapDialog(dialog)
         UIManager:show(dialog)
+        BackupConductor.trackWidget(dialog)
         focus_state:applyFocus(dialog, focus_x, focus_y)
     end
 
@@ -667,6 +676,7 @@ local function showBookScopeDialog(opts)
         if dlg then
             local d = dlg
             dlg = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -756,6 +766,7 @@ local function showBookScopeDialog(opts)
         end,
     }
     UIManager:show(dlg)
+    BackupConductor.trackWidget(dlg)
 end
 
 local function showComponentsSelectionDialog(opts)
@@ -811,6 +822,7 @@ local function showComponentsSelectionDialog(opts)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
 
@@ -1020,6 +1032,7 @@ local function showComponentsSelectionDialog(opts)
         }
         focus_state:wrapDialog(dialog)
         UIManager:show(dialog)
+        BackupConductor.trackWidget(dialog)
         focus_state:applyFocus(dialog, focus_x, focus_y)
     end
 
@@ -1115,6 +1128,7 @@ function BackupUI.showCreateDialog(wizard_state)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d, "ui")
             if not skip_dirty then
                 UIManager:setDirty("all", "ui")
@@ -1180,60 +1194,76 @@ function BackupUI.showCreateDialog(wizard_state)
             end
 
             UIManager:nextTick(function()
-                local ok, res = ArchiverMgr.createBackup{
-                    archive_path = full_archive_path,
-                    format = state.chosen_format,
-                    components = state.components,
-                    selected_plugins = state.selected_plugins,
-                    selected_patches = state.selected_patches,
-                    selected_fonts = state.selected_fonts,
-                    selected_dictionaries = state.selected_dicts,
-                    book_mode = state.book_mode,
-                    selected_folders = state.selected_folders,
-                    backup_name = archive_name,
-                    data_dir = data_dir,
-                    books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
-                    books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
-                    is_canceled = function() return progress_dlg:isCanceled() end,
-                    on_progress = function(curr_files, total_files, curr_bytes, total_bytes, current_path)
-                        setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                BackupConductor.requestSlot({
+                    task = "create_backup",
+                    priority = "foreground",
+                    lease_s = 600,
+                    cleanup_gc = true,
+                    cancel = function()
+                        if progress_dlg and not progress_dlg.is_closed then
+                            progress_dlg:triggerCancel()
+                        end
                     end,
-                }
+                    run = function(done)
+                        local ok, res = ArchiverMgr.createBackup{
+                            archive_path = full_archive_path,
+                            format = state.chosen_format,
+                            components = state.components,
+                            selected_plugins = state.selected_plugins,
+                            selected_patches = state.selected_patches,
+                            selected_fonts = state.selected_fonts,
+                            selected_dictionaries = state.selected_dicts,
+                            book_mode = state.book_mode,
+                            selected_folders = state.selected_folders,
+                            backup_name = archive_name,
+                            data_dir = data_dir,
+                            books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
+                            books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
+                            is_canceled = function() return progress_dlg:isCanceled() end,
+                            on_progress = function(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                                setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                            end,
+                        }
 
-                local was_canceled = progress_dlg:isCanceled()
-                progress_dlg:close()
+                        local was_canceled = progress_dlg:isCanceled()
+                        progress_dlg:close()
 
-                local function showResultInfo(text, timeout)
-                    UIManager:show(InfoMessage:new{
-                        text = text,
-                        timeout = timeout,
-                        dismiss_callback = function()
-                            UIManager:setDirty("all", "ui")
-                        end,
-                    })
-                end
+                        local function showResultInfo(text, timeout)
+                            UIManager:show(InfoMessage:new{
+                                text = text,
+                                timeout = timeout,
+                                dismiss_callback = function()
+                                    UIManager:setDirty("all", "ui")
+                                end,
+                            })
+                        end
 
-                if was_canceled or (not ok and tostring(res):find("canceled")) then
-                    pcall(os.remove, full_archive_path)
-                    showResultInfo(_("Backup creation canceled."), 3)
-                elseif ok and type(res) == "table" then
-                    if s.retention_limit and s.retention_limit > 0 then
-                        Retention.prune(backup_dir, s.retention_limit)
-                    end
+                        if was_canceled or (not ok and tostring(res):find("canceled")) then
+                            pcall(os.remove, full_archive_path)
+                            done()
+                            showResultInfo(_("Backup creation canceled."), 3)
+                        elseif ok and type(res) == "table" then
+                            if s.retention_limit and s.retention_limit > 0 then
+                                Retention.prune(backup_dir, s.retention_limit)
+                            end
 
-                    local sz_str = Retention.formatSize(res.size or 0)
-                    local file_count = res.file_count or 0
-                    if state.upload_to_cloud then
-                        UIManager:nextTick(function()
-                            BackupUI.showCloudUploadDialog(full_archive_path)
-                        end)
-                    else
-                        showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"),
-                            filename, sz_str, file_count), 5)
-                    end
-                else
-                    showResultInfo(string.format(_("Failed to create backup:\n%s"), tostring(res)), 6)
-                end
+                            local sz_str = Retention.formatSize(res.size or 0)
+                            local file_count = res.file_count or 0
+                            done()
+                            if state.upload_to_cloud then
+                                UIManager:nextTick(function()
+                                    BackupUI.showCloudUploadDialog(full_archive_path)
+                                end)
+                            else
+                                showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"),
+                                    filename, sz_str, file_count), 5)
+                            end
+                        else
+                            done()
+                            showResultInfo(string.format(_("Failed to create backup:\n%s"), tostring(res)), 6)
+                        end
+                    end,
+                })
             end)
         end
 
@@ -1330,6 +1360,7 @@ function BackupUI.showCreateDialog(wizard_state)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
 
@@ -1506,6 +1537,7 @@ function BackupUI.showCreateDialog(wizard_state)
         }
         focus_state:wrapDialog(dialog)
         UIManager:show(dialog)
+        BackupConductor.trackWidget(dialog)
         focus_state:applyFocus(dialog, focus_x, focus_y)
     end
 
@@ -1524,6 +1556,7 @@ function BackupUI.showRestoreDialog()
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -1590,6 +1623,7 @@ function BackupUI.showRestoreDialog()
             buttons = empty_buttons,
         }
         UIManager:show(dialog)
+        BackupConductor.trackWidget(dialog)
         return
     end
 
@@ -1665,6 +1699,7 @@ function BackupUI.showRestoreDialog()
         buttons = buttons,
     }
     UIManager:show(dialog)
+    BackupConductor.trackWidget(dialog)
 end
 
 --- Shows detailed inspection sheet for a chosen backup archive.
@@ -1672,7 +1707,7 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
     local inspect, err = RestoreEngine.inspectArchive(filepath)
     if not inspect then
         UIManager:show(InfoMessage:new{
-            text = _("Failed to inspect archive:\n%s", tostring(err)),
+            text = string.format(_("Failed to inspect archive:\n%s"), tostring(err)),
             timeout = 4,
         })
         if on_back_cb then
@@ -1719,6 +1754,7 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -1750,70 +1786,90 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
                 progress_dlg:show()
 
                 UIManager:nextTick(function()
-                    local ok, msg, details = RestoreEngine.executeRestore(filepath, {
-                        mode = mode,
-                        clean_slate = clean_slate_toggle,
-                        overwrite_books = overwrite_books_toggle,
-                        books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
-                        books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
-                        selected_components = selected_components,
-                        selected_plugins = sel_plugins,
-                        selected_patches = sel_patches,
-                        selected_fonts = sel_fonts,
-                        selected_dictionaries = sel_dicts,
-                        is_canceled = function() return progress_dlg:isCanceled() end,
-                        on_phase = function(phase_text)
-                            progress_dlg:setSubtitle(phase_text)
+                    BackupConductor.requestSlot({
+                        task = "restore_backup",
+                        priority = "foreground",
+                        lease_s = 600,
+                        cleanup_gc = true,
+                        cancel = function()
+                            if progress_dlg and not progress_dlg.is_closed and progress_dlg.cancelable then
+                                progress_dlg:triggerCancel()
+                            end
                         end,
-                        on_progress = function(current, total, file_name)
-                            local pct = (total and total > 0) and math.min(100, math.floor((current / total) * 100)) or 0
-                            progress_dlg:update{
-                                progress = pct,
-                                detail = file_name and file_name:match("([^/\\]+)$") or file_name or "",
-                            }
-                        end,
-                        on_applying_phase = function()
-                            -- Once files are being applied to system directories, cancel must be disabled for safety
-                            progress_dlg:update{
-                                progress = 95,
-                                subtitle = _("Applying changes..."),
-                                cancelable = false,
-                                disabled_text = _("Applying changes..."),
-                                force = true,
-                            }
+                        run = function(done)
+                            local ok, msg, details = RestoreEngine.executeRestore(filepath, {
+                                mode = mode,
+                                clean_slate = clean_slate_toggle,
+                                overwrite_books = overwrite_books_toggle,
+                                books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
+                                books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
+                                selected_components = selected_components,
+                                selected_plugins = sel_plugins,
+                                selected_patches = sel_patches,
+                                selected_fonts = sel_fonts,
+                                selected_dictionaries = sel_dicts,
+                                is_canceled = function() return progress_dlg:isCanceled() end,
+                                on_phase = function(phase_text)
+                                    progress_dlg:setSubtitle(phase_text)
+                                end,
+                                on_progress = function(current, total, file_name)
+                                    local pct = (total and total > 0) and math.min(100, math.floor((current / total) * 100)) or 0
+                                    progress_dlg:update{
+                                        progress = pct,
+                                        detail = file_name and file_name:match("([^/\\]+)$") or file_name or "",
+                                    }
+                                end,
+                                on_applying_phase = function()
+                                    -- Once files are being applied to system directories, cancel must be disabled for safety
+                                    progress_dlg:update{
+                                        progress = 95,
+                                        subtitle = _("Applying changes..."),
+                                        cancelable = false,
+                                        disabled_text = _("Applying changes..."),
+                                        force = true,
+                                    }
+                                end,
+                            })
+
+                            local was_canceled = progress_dlg:isCanceled()
+                            progress_dlg:close()
+                            done()
+
+                            if was_canceled or (not ok and tostring(msg):find("canceled")) then
+                                UIManager:show(InfoMessage:new{
+                                    text = _("Restore canceled. No system files were modified."),
+                                    timeout = 4,
+                                    dismiss_callback = function()
+                                        UIManager:setDirty("all", "ui")
+                                    end,
+                                })
+                            elseif ok then
+                                local stripped_count = (details and details.stripped_keys and #details.stripped_keys) or 0
+                                local detail_msg = ""
+                                if stripped_count > 0 then
+                                    detail_msg = string.format(_("\n\nSanitized %d hardware keys for device compatibility."), stripped_count)
+                                end
+                                if details and details.books_restored and details.books_restored > 0 then
+                                    detail_msg = detail_msg .. string.format(_("\n\nRestored %d book files (%d skipped)."), details.books_restored, details.books_skipped or 0)
+                                end
+                                if details and details.pending_databases and #details.pending_databases > 0 then
+                                    detail_msg = detail_msg .. "\n\n" .. _("Reading statistics will be applied when KOReader restarts.")
+                                end
+                                if details and details.failed_databases and #details.failed_databases > 0 then
+                                    detail_msg = detail_msg .. "\n\n" .. string.format(_("Could not restore: %s (the backup copy is damaged)."), table.concat(details.failed_databases, ", "))
+                                end
+                                BackupUI.showRestartConfirmation(_("Backup restored successfully!") .. detail_msg)
+                            else
+                                UIManager:show(InfoMessage:new{
+                                    text = string.format(_("Restore failed: %s"), tostring(msg)),
+                                    timeout = 5,
+                                    dismiss_callback = function()
+                                        UIManager:setDirty("all", "ui")
+                                    end,
+                                })
+                            end
                         end,
                     })
-
-                    local was_canceled = progress_dlg:isCanceled()
-                    progress_dlg:close()
-
-                    if was_canceled or (not ok and tostring(msg):find("canceled")) then
-                        UIManager:show(InfoMessage:new{
-                            text = _("Restore canceled. No system files were modified."),
-                            timeout = 4,
-                            dismiss_callback = function()
-                                UIManager:setDirty("all", "ui")
-                            end,
-                        })
-                    elseif ok then
-                        local stripped_count = (details and details.stripped_keys and #details.stripped_keys) or 0
-                        local detail_msg = ""
-                        if stripped_count > 0 then
-                            detail_msg = string.format(_("\n\nSanitized %d hardware keys for device compatibility."), stripped_count)
-                        end
-                        if details and details.books_restored and details.books_restored > 0 then
-                            detail_msg = detail_msg .. string.format(_("\n\nRestored %d book files (%d skipped)."), details.books_restored, details.books_skipped or 0)
-                        end
-                        BackupUI.showRestartConfirmation(_("Backup restored successfully!") .. detail_msg)
-                    else
-                        UIManager:show(InfoMessage:new{
-                            text = _("Restore failed: %s", tostring(msg)),
-                            timeout = 5,
-                            dismiss_callback = function()
-                                UIManager:setDirty("all", "ui")
-                            end,
-                        })
-                    end
                 end)
             end,
         }
@@ -1849,6 +1905,7 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
 
@@ -1998,6 +2055,7 @@ function BackupUI.showArchiveDetailSheet(filepath, on_back_cb)
         }
         focus_state:wrapDialog(dialog)
         UIManager:show(dialog)
+        BackupConductor.trackWidget(dialog)
         focus_state:applyFocus(dialog, focus_x, focus_y)
     end
 
@@ -2017,13 +2075,22 @@ function BackupUI.showUndoRestoreConfirmation()
             UIManager:show(info)
 
             UIManager:nextTick(function()
-                local ok, msg = RestoreEngine.undoLastRestore()
-                UIManager:close(info)
-                if ok then
-                    BackupUI.showRestartConfirmation(_("Successfully reverted to rollback snapshot."))
-                else
-                    UIManager:show(InfoMessage:new{ text = _("Undo failed: %s", tostring(msg)), timeout = 4 })
-                end
+                BackupConductor.requestSlot({
+                    task = "undo_restore",
+                    priority = "foreground",
+                    lease_s = 180,
+                    sync = true,
+                    cleanup_gc = true,
+                    run = function()
+                        local ok, msg = RestoreEngine.undoLastRestore()
+                        UIManager:close(info)
+                        if ok then
+                            BackupUI.showRestartConfirmation(_("Successfully reverted to rollback snapshot."))
+                        else
+                            UIManager:show(InfoMessage:new{ text = _("Undo failed: %s", tostring(msg)), timeout = 4 })
+                        end
+                    end,
+                })
             end)
         end,
     }
@@ -2055,6 +2122,7 @@ function BackupUI.showManageBackupsDialog()
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -2072,6 +2140,7 @@ function BackupUI.showManageBackupsDialog()
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
 
@@ -2172,6 +2241,7 @@ function BackupUI.showManageBackupsDialog()
         }
         focus_state:wrapDialog(dialog)
         UIManager:show(dialog)
+        BackupConductor.trackWidget(dialog)
         focus_state:applyFocus(dialog, focus_x, focus_y)
     end
 
@@ -3014,6 +3084,7 @@ function BackupUI.showScheduledBackupSettingsDialog(on_finish_cb)
         if menu then
             local m = menu
             menu = nil
+            BackupConductor.untrackWidget(m)
             UIManager:close(m)
             if on_finish_cb then
                 UIManager:nextTick(on_finish_cb)
@@ -3037,6 +3108,7 @@ function BackupUI.showScheduledBackupSettingsDialog(on_finish_cb)
             closeMenu()
         end
         UIManager:show(menu)
+        BackupConductor.trackWidget(menu)
     end
 end
 
@@ -3093,6 +3165,7 @@ function BackupUI.showSettingsDialog(on_finish_cb)
         if menu then
             local m = menu
             menu = nil
+            BackupConductor.untrackWidget(m)
             UIManager:close(m)
             if on_finish_cb then
                 UIManager:nextTick(on_finish_cb)
@@ -3116,6 +3189,7 @@ function BackupUI.showSettingsDialog(on_finish_cb)
             closeMenu()
         end
         UIManager:show(menu)
+        BackupConductor.trackWidget(menu)
     end
 end
 
@@ -3133,6 +3207,7 @@ function BackupUI.showBeamSelectBackupDialog(on_back_cb)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -3222,6 +3297,7 @@ function BackupUI.showBeamSelectBackupDialog(on_back_cb)
         buttons = buttons,
     }
     UIManager:show(dialog)
+    BackupConductor.trackWidget(dialog)
 end
 
 --- Initiates sending a backup archive via a 6-digit Beam code.
@@ -3263,219 +3339,237 @@ function BackupUI.showBeamSendDialog(filepath, on_finish_cb)
             progress_dlg:show()
 
         UIManager:nextTick(function()
-            local upload_opts = {
-                relay_url = s.beam_relay_url,
-                is_canceled = function() return progress_dlg:isCanceled() end,
-                on_progress = function(sent, total, stage)
-                    if progress_dlg:isCanceled() then return end
-                    if stage == "encrypting" then
-                        progress_dlg:update{
-                            progress = 5,
-                            subtitle = _("Encrypting backup archive..."),
-                        }
-                    elseif stage == "connecting" then
-                        progress_dlg:update{
-                            progress = 10,
-                            subtitle = _("Connecting to Beam relay..."),
-                        }
-                    elseif stage == "finalizing" then
-                        progress_dlg:update{
-                            progress = 90,
-                            subtitle = _("Registering code with Beam relay..."),
-                        }
-                    elseif stage == "complete" then
-                        progress_dlg:update{
-                            progress = 100,
-                            subtitle = _("Beam code ready!"),
-                        }
-                    else
-                        local ratio = (total and total > 0) and (sent / total) or 0
-                        ratio = math.min(1.0, math.max(0.0, ratio))
-                        local pct = math.floor(10 + ratio * 75)
-                        pct = math.min(85, math.max(10, pct))
-                        local sub
-                        if util and util.getFriendlySize and total and total > 0 then
-                            sub = string.format(_("Uploading: %s / %s (%d%%)"),
-                                util.getFriendlySize(sent), util.getFriendlySize(total), pct)
-                        else
-                            sub = _("Uploading backup archive...")
-                        end
-                        progress_dlg:update{
-                            progress = pct,
-                            subtitle = sub,
-                        }
+            BackupConductor.requestSlot({
+                task = "beam_upload",
+                priority = "foreground",
+                lease_s = 600,
+                cleanup_gc = true,
+                cancel = function()
+                    if progress_dlg and not progress_dlg.is_closed then
+                        progress_dlg:triggerCancel()
                     end
                 end,
-            }
-            Beam.upload(filepath, pin, upload_opts, function(ok, res)
-                local was_canceled = progress_dlg:isCanceled()
-                if was_canceled or (not ok and tostring(res):find("canceled")) then
-                    progress_dlg:close()
-                    Beam.cancelSession(pin, { relay_url = s.beam_relay_url })
-                    UIManager:show(InfoMessage:new{
-                        text = _("Beam send canceled."),
-                        timeout = 3,
-                    })
-                    if on_finish_cb then UIManager:nextTick(on_finish_cb) end
-                    return
-                end
-
-                if not ok then
-                    progress_dlg:close()
-                    UIManager:show(ConfirmBox:new{
-                        text = string.format(_("Beam upload failed:\n%s"), tostring(res)),
-                        ok_text = _("Retry"),
-                        cancel_text = _("Cancel"),
-                        ok_callback = function()
-                            BackupUI.showBeamSendDialog(filepath, on_finish_cb)
-                        end,
-                        cancel_callback = function()
-                            if on_finish_cb then
-                                UIManager:nextTick(on_finish_cb)
+                run = function(done)
+                    local upload_opts = {
+                        relay_url = s.beam_relay_url,
+                        is_canceled = function() return progress_dlg:isCanceled() end,
+                        on_progress = function(sent, total, stage)
+                            if progress_dlg:isCanceled() then return end
+                            if stage == "encrypting" then
+                                progress_dlg:update{
+                                    progress = 5,
+                                    subtitle = _("Encrypting backup archive..."),
+                                }
+                            elseif stage == "connecting" then
+                                progress_dlg:update{
+                                    progress = 10,
+                                    subtitle = _("Connecting to Beam relay..."),
+                                }
+                            elseif stage == "finalizing" then
+                                progress_dlg:update{
+                                    progress = 90,
+                                    subtitle = _("Registering code with Beam relay..."),
+                                }
+                            elseif stage == "complete" then
+                                progress_dlg:update{
+                                    progress = 100,
+                                    subtitle = _("Beam code ready!"),
+                                }
+                            else
+                                local ratio = (total and total > 0) and (sent / total) or 0
+                                ratio = math.min(1.0, math.max(0.0, ratio))
+                                local pct = math.floor(10 + ratio * 75)
+                                pct = math.min(85, math.max(10, pct))
+                                local sub
+                                if util and util.getFriendlySize and total and total > 0 then
+                                    sub = string.format(_("Uploading: %s / %s (%d%%)"),
+                                        util.getFriendlySize(sent), util.getFriendlySize(total), pct)
+                                else
+                                    sub = _("Uploading backup archive...")
+                                end
+                                progress_dlg:update{
+                                    progress = pct,
+                                    subtitle = sub,
+                                }
                             end
                         end,
-                    })
-                    return
-                end
-
-                -- Show 100% completion before transitioning to the code modal
-                progress_dlg:setSubtitle(_("Beam code ready!"))
-                progress_dlg:setProgress(100)
-
-                local function showBeamModal()
-                    progress_dlg:close()
-
-                    local beam_dialog
-                    local function closeBeam()
-                        if beam_dialog then
-                            local d = beam_dialog
-                            beam_dialog = nil
-                            UIManager:close(d)
-                        end
-                    end
-
-                    local function finishBeam()
-                        closeBeam()
-                        if on_finish_cb then
-                            UIManager:nextTick(on_finish_cb)
-                        end
-                    end
-
-                    local filename = filepath:match("([^/\\]+)$") or "backup archive"
-                    local display_code = formatted_pin
-
-                    local function showQrModal()
-                        local relay_base = (s.beam_relay_url or Constants.BEAM_DEFAULT_RELAY_URL):gsub("/+$", "")
-                        local qr_url = string.format("%s/?code=%s", relay_base, tostring(pin))
-                        local ok_qrm, QRMessage = pcall(require, "ui/widget/qrmessage")
-                        if ok_qrm and QRMessage then
-                            local Screen = Device and Device.screen
-                            local qr_size = Screen and Screen.scaleBySize and Screen:scaleBySize(400) or 400
-                            local qr_box = QRMessage:new{
-                                text = qr_url,
-                                width = qr_size,
-                                height = qr_size,
-                            }
-                            UIManager:show(qr_box)
-                        else
+                    }
+                    Beam.upload(filepath, pin, upload_opts, function(ok, res)
+                        local was_canceled = progress_dlg:isCanceled()
+                        if was_canceled or (not ok and tostring(res):find("canceled")) then
+                            progress_dlg:close()
+                            done()
+                            Beam.cancelSession(pin, { relay_url = s.beam_relay_url })
                             UIManager:show(InfoMessage:new{
-                                text = string.format(_("Browser download link:\n\n%s"), qr_url),
-                                timeout = 6,
+                                text = _("Beam send canceled."),
+                                timeout = 3,
                             })
+                            if on_finish_cb then UIManager:nextTick(on_finish_cb) end
+                            return
                         end
-                    end
 
-                    local buttons = {
-                        {
-                            {
-                                text = _("Cancel"),
-                                callback = function()
-                                    finishBeam()
-                                    Beam.cancelSession(pin, { relay_url = s.beam_relay_url })
-                                    UIManager:show(InfoMessage:new{ text = _("Beam transfer canceled."), timeout = 3 })
+                        if not ok then
+                            progress_dlg:close()
+                            done()
+                            UIManager:show(ConfirmBox:new{
+                                text = string.format(_("Beam upload failed:\n%s"), tostring(res)),
+                                ok_text = _("Retry"),
+                                cancel_text = _("Cancel"),
+                                ok_callback = function()
+                                    BackupUI.showBeamSendDialog(filepath, on_finish_cb)
                                 end,
-                            },
-                            {
-                                text = _("QR Code"),
-                                callback = showQrModal,
-                            },
-                            {
-                                text = _("Done"),
-                                bold = true,
-                                callback = finishBeam,
-                            },
-                        },
-                    }
+                                cancel_callback = function()
+                                    if on_finish_cb then
+                                        UIManager:nextTick(on_finish_cb)
+                                    end
+                                end,
+                            })
+                            return
+                        end
 
-                    beam_dialog = ButtonDialog:new{
-                        title = _("Beam to Device"),
-                        buttons = buttons,
-                    }
+                        -- Show 100% completion before transitioning to the code modal
+                        progress_dlg:setSubtitle(_("Beam code ready!"))
+                        progress_dlg:setProgress(100)
 
-                    local avail_w = beam_dialog:getAddedWidgetAvailableWidth()
+                        local function showBeamModal()
+                            progress_dlg:close()
 
-                    local browser_url = (s.beam_relay_url or Constants.BEAM_DEFAULT_RELAY_URL):gsub("^https?://", "")
+                            local beam_dialog
+                            local function closeBeam()
+                                if beam_dialog then
+                                    local d = beam_dialog
+                                    beam_dialog = nil
+                                    BackupConductor.untrackWidget(d)
+                                    UIManager:close(d)
+                                end
+                            end
 
-                    local content = VerticalGroup:new{
-                        align = "center",
-                        not_focusable = true,
-                        VerticalSpan:new{ width = sc(8) },
-                        TextBoxWidget:new{
-                            text = _("On another e-reader or web browser, enter:"),
-                            face = Font:getFace("cfont", 22),
-                            alignment = "center",
-                            width = avail_w,
-                        },
-                        VerticalSpan:new{ width = sc(14) },
-                        FrameContainer:new{
-                            bordersize = (Size and Size.line and Size.line.medium) or sc(2),
-                            padding_top = sc(12),
-                            padding_bottom = sc(12),
-                            padding_left = sc(32),
-                            padding_right = sc(32),
-                            background = Blitbuffer.COLOR_WHITE,
-                            TextWidget:new{
-                                text = display_code,
-                                face = Font:getFace("tfont", 36),
-                                bold = true,
-                            },
-                        },
-                        VerticalSpan:new{ width = sc(14) },
-                        TextBoxWidget:new{
-                            text = string.format(_("Archive: %s"), filename),
-                            face = Font:getFace("cfont", 20),
-                            alignment = "center",
-                            width = avail_w,
-                        },
-                        VerticalSpan:new{ width = sc(4) },
-                        TextBoxWidget:new{
-                            text = string.format(_("Browser: %s"), browser_url),
-                            face = Font:getFace("cfont", 18),
-                            alignment = "center",
-                            width = avail_w,
-                        },
-                        VerticalSpan:new{ width = sc(6) },
-                        TextBoxWidget:new{
-                            text = _("Code expires in 15 minutes\nSingle-use end-to-end encrypted"),
-                            face = Font:getFace("cfont", 19),
-                            alignment = "center",
-                            width = avail_w,
-                        },
-                        VerticalSpan:new{ width = sc(8) },
-                    }
+                            local function finishBeam()
+                                closeBeam()
+                                if on_finish_cb then
+                                    UIManager:nextTick(on_finish_cb)
+                                end
+                            end
 
-                    beam_dialog:addWidget(content)
-                    UIManager:show(beam_dialog)
-                end
+                            local filename = filepath:match("([^/\\]+)$") or "backup archive"
+                            local display_code = formatted_pin
 
-                if UIManager and type(UIManager.scheduleIn) == "function" then
-                    UIManager:scheduleIn(0.4, showBeamModal)
-                elseif UIManager and type(UIManager.nextTick) == "function" then
-                    UIManager:nextTick(showBeamModal)
-                else
-                    showBeamModal()
-                end
-            end)
+                            local function showQrModal()
+                                local relay_base = (s.beam_relay_url or Constants.BEAM_DEFAULT_RELAY_URL):gsub("/+$", "")
+                                local qr_url = string.format("%s/?code=%s", relay_base, tostring(pin))
+                                local ok_qrm, QRMessage = pcall(require, "ui/widget/qrmessage")
+                                if ok_qrm and QRMessage then
+                                    local Screen = Device and Device.screen
+                                    local qr_size = Screen and Screen.scaleBySize and Screen:scaleBySize(400) or 400
+                                    local qr_box = QRMessage:new{
+                                        text = qr_url,
+                                        width = qr_size,
+                                        height = qr_size,
+                                    }
+                                    UIManager:show(qr_box)
+                                else
+                                    UIManager:show(InfoMessage:new{
+                                        text = string.format(_("Browser download link:\n\n%s"), qr_url),
+                                        timeout = 6,
+                                    })
+                                end
+                            end
+
+                            local buttons = {
+                                {
+                                    {
+                                        text = _("Cancel"),
+                                        callback = function()
+                                            finishBeam()
+                                            Beam.cancelSession(pin, { relay_url = s.beam_relay_url })
+                                            UIManager:show(InfoMessage:new{ text = _("Beam transfer canceled."), timeout = 3 })
+                                        end,
+                                    },
+                                    {
+                                        text = _("QR Code"),
+                                        callback = showQrModal,
+                                    },
+                                    {
+                                        text = _("Done"),
+                                        bold = true,
+                                        callback = finishBeam,
+                                    },
+                                },
+                            }
+
+                            beam_dialog = ButtonDialog:new{
+                                title = _("Beam to Device"),
+                                buttons = buttons,
+                            }
+
+                            local avail_w = beam_dialog:getAddedWidgetAvailableWidth()
+
+                            local browser_url = (s.beam_relay_url or Constants.BEAM_DEFAULT_RELAY_URL):gsub("^https?://", "")
+
+                            local content = VerticalGroup:new{
+                                align = "center",
+                                not_focusable = true,
+                                VerticalSpan:new{ width = sc(8) },
+                                TextBoxWidget:new{
+                                    text = _("On another e-reader or web browser, enter:"),
+                                    face = Font:getFace("cfont", 22),
+                                    alignment = "center",
+                                    width = avail_w,
+                                },
+                                VerticalSpan:new{ width = sc(14) },
+                                FrameContainer:new{
+                                    bordersize = (Size and Size.line and Size.line.medium) or sc(2),
+                                    padding_top = sc(12),
+                                    padding_bottom = sc(12),
+                                    padding_left = sc(32),
+                                    padding_right = sc(32),
+                                    background = Blitbuffer.COLOR_WHITE,
+                                    TextWidget:new{
+                                        text = display_code,
+                                        face = Font:getFace("tfont", 36),
+                                        bold = true,
+                                    },
+                                },
+                                VerticalSpan:new{ width = sc(14) },
+                                TextBoxWidget:new{
+                                    text = string.format(_("Archive: %s"), filename),
+                                    face = Font:getFace("cfont", 20),
+                                    alignment = "center",
+                                    width = avail_w,
+                                },
+                                VerticalSpan:new{ width = sc(4) },
+                                TextBoxWidget:new{
+                                    text = string.format(_("Browser: %s"), browser_url),
+                                    face = Font:getFace("cfont", 18),
+                                    alignment = "center",
+                                    width = avail_w,
+                                },
+                                VerticalSpan:new{ width = sc(6) },
+                                TextBoxWidget:new{
+                                    text = _("Code expires in 15 minutes\nSingle-use end-to-end encrypted"),
+                                    face = Font:getFace("cfont", 19),
+                                    alignment = "center",
+                                    width = avail_w,
+                                },
+                                VerticalSpan:new{ width = sc(8) },
+                            }
+
+                            beam_dialog:addWidget(content)
+                            UIManager:show(beam_dialog)
+                            BackupConductor.trackWidget(beam_dialog)
+                            done()
+                        end
+
+                        if UIManager and type(UIManager.scheduleIn) == "function" then
+                            UIManager:scheduleIn(0.4, showBeamModal)
+                        elseif UIManager and type(UIManager.nextTick) == "function" then
+                            UIManager:nextTick(showBeamModal)
+                        else
+                            showBeamModal()
+                        end
+                    end)
+                end,
+            })
         end)
     end
 
@@ -3522,6 +3616,7 @@ function BackupUI.showBeamReceiveDialog()
                     {
                         text = _("Cancel"),
                         callback = function()
+                            BackupConductor.untrackWidget(pin_dialog)
                             UIManager:close(pin_dialog)
                         end,
                     },
@@ -3535,6 +3630,7 @@ function BackupUI.showBeamReceiveDialog()
                                 UIManager:show(InfoMessage:new{ text = tostring(err), timeout = 4 })
                                 return
                             end
+                            BackupConductor.untrackWidget(pin_dialog)
                             UIManager:close(pin_dialog)
 
                             local progress_dlg = BackupProgress:new{
@@ -3545,88 +3641,102 @@ function BackupUI.showBeamReceiveDialog()
                             progress_dlg:show()
 
                             UIManager:nextTick(function()
-                                local dest_dir = getEffectiveBackupDir()
-                                local highest_pct = 0
-                                local dl_opts = {
-                                    relay_url = s.beam_relay_url,
-                                    is_canceled = function() return progress_dlg:isCanceled() end,
-                                    on_total = function(total)
-                                        if progress_dlg:isCanceled() then return end
-                                        if total and total > 0 and util and util.getFriendlySize then
-                                            progress_dlg:setSubtitle(string.format(_("Downloading backup archive (%s)..."), util.getFriendlySize(total)))
+                                BackupConductor.requestSlot({
+                                    task = "beam_download",
+                                    priority = "foreground",
+                                    lease_s = 600,
+                                    cleanup_gc = true,
+                                    cancel = function()
+                                        if progress_dlg and not progress_dlg.is_closed then
+                                            progress_dlg:triggerCancel()
                                         end
                                     end,
-                                    on_progress = function(received, total)
-                                        if progress_dlg:isCanceled() then return end
-                                        if total and total > 0 then
-                                            local pct = math.min(100, math.max(highest_pct, math.floor((received / total) * 100)))
-                                            highest_pct = pct
-                                            local sub
-                                            if util and util.getFriendlySize then
-                                                sub = string.format(_("Downloading: %s / %s (%d%%)"),
-                                                    util.getFriendlySize(received), util.getFriendlySize(total), pct)
-                                            end
-                                            progress_dlg:update{
-                                                progress = pct,
-                                                subtitle = sub,
-                                            }
-                                        else
-                                            -- Total size unknown fallback: strictly monotonic estimation toward 90%
-                                            local est_pct = math.min(90, math.floor(10 + 80 * (1 - 1 / (1 + received / 2097152))))
-                                            if est_pct > highest_pct then
-                                                highest_pct = est_pct
-                                            end
-                                            local sub
-                                            if util and util.getFriendlySize then
-                                                sub = string.format(_("Downloading: %s..."), util.getFriendlySize(received))
-                                            end
-                                            progress_dlg:update{
-                                                progress = highest_pct,
-                                                subtitle = sub,
-                                            }
-                                        end
-                                    end,
-                                    on_decrypt_progress = function(pct, phase_msg)
-                                        if progress_dlg:isCanceled() then return end
-                                        progress_dlg:update{
-                                            progress = pct,
-                                            subtitle = phase_msg,
-                                        }
-                                    end,
-                                }
-                                Beam.download(clean_pin, dest_dir, dl_opts, function(ok, target_path, filename)
-                                    local was_canceled = progress_dlg:isCanceled()
-                                    progress_dlg:close()
-
-                                    if was_canceled or (not ok and tostring(target_path):find("canceled")) then
-                                        UIManager:show(InfoMessage:new{
-                                            text = _("Beam download canceled."),
-                                            timeout = 3,
-                                        })
-                                        return
-                                    end
-
-                                    if not ok then
-                                        UIManager:show(ConfirmBox:new{
-                                            text = string.format(_("Beam reception failed:\n%s"), tostring(target_path)),
-                                            ok_text = _("Retry"),
-                                            cancel_text = _("Cancel"),
-                                            ok_callback = function()
-                                                BackupUI.showBeamReceiveDialog()
+                                    run = function(done)
+                                        local dest_dir = getEffectiveBackupDir()
+                                        local highest_pct = 0
+                                        local dl_opts = {
+                                            relay_url = s.beam_relay_url,
+                                            is_canceled = function() return progress_dlg:isCanceled() end,
+                                            on_total = function(total)
+                                                if progress_dlg:isCanceled() then return end
+                                                if total and total > 0 and util and util.getFriendlySize then
+                                                    progress_dlg:setSubtitle(string.format(_("Downloading backup archive (%s)..."), util.getFriendlySize(total)))
+                                                end
                                             end,
-                                        })
-                                        return
-                                    end
+                                            on_progress = function(received, total)
+                                                if progress_dlg:isCanceled() then return end
+                                                if total and total > 0 then
+                                                    local pct = math.min(100, math.max(highest_pct, math.floor((received / total) * 100)))
+                                                    highest_pct = pct
+                                                    local sub
+                                                    if util and util.getFriendlySize then
+                                                        sub = string.format(_("Downloading: %s / %s (%d%%)"),
+                                                            util.getFriendlySize(received), util.getFriendlySize(total), pct)
+                                                    end
+                                                    progress_dlg:update{
+                                                        progress = pct,
+                                                        subtitle = sub,
+                                                    }
+                                                else
+                                                    -- Total size unknown fallback: strictly monotonic estimation toward 90%
+                                                    local est_pct = math.min(90, math.floor(10 + 80 * (1 - 1 / (1 + received / 2097152))))
+                                                    if est_pct > highest_pct then
+                                                        highest_pct = est_pct
+                                                    end
+                                                    local sub
+                                                    if util and util.getFriendlySize then
+                                                        sub = string.format(_("Downloading: %s..."), util.getFriendlySize(received))
+                                                    end
+                                                    progress_dlg:update{
+                                                        progress = highest_pct,
+                                                        subtitle = sub,
+                                                    }
+                                                end
+                                            end,
+                                            on_decrypt_progress = function(pct, phase_msg)
+                                                if progress_dlg:isCanceled() then return end
+                                                progress_dlg:update{
+                                                    progress = pct,
+                                                    subtitle = phase_msg,
+                                                }
+                                            end,
+                                        }
+                                        Beam.download(clean_pin, dest_dir, dl_opts, function(ok, target_path, filename)
+                                            local was_canceled = progress_dlg:isCanceled()
+                                            progress_dlg:close()
+                                            done()
 
-                                    UIManager:show(InfoMessage:new{
-                                        text = string.format(_("Backup received successfully!\n\nFile: %s"), tostring(filename)),
-                                        timeout = 3,
-                                    })
+                                            if was_canceled or (not ok and tostring(target_path):find("canceled")) then
+                                                UIManager:show(InfoMessage:new{
+                                                    text = _("Beam download canceled."),
+                                                    timeout = 3,
+                                                })
+                                                return
+                                            end
 
-                                    UIManager:nextTick(function()
-                                        BackupUI.showArchiveDetailSheet(target_path)
-                                    end)
-                                end)
+                                            if not ok then
+                                                UIManager:show(ConfirmBox:new{
+                                                    text = string.format(_("Beam reception failed:\n%s"), tostring(target_path)),
+                                                    ok_text = _("Retry"),
+                                                    cancel_text = _("Cancel"),
+                                                    ok_callback = function()
+                                                        BackupUI.showBeamReceiveDialog()
+                                                    end,
+                                                })
+                                                return
+                                            end
+
+                                            UIManager:show(InfoMessage:new{
+                                                text = string.format(_("Backup received successfully!\n\nFile: %s"), tostring(filename)),
+                                                timeout = 3,
+                                            })
+
+                                            UIManager:nextTick(function()
+                                                BackupUI.showArchiveDetailSheet(target_path)
+                                            end)
+                                        end)
+                                    end,
+                                })
                             end)
                         end,
                     },
@@ -3634,6 +3744,7 @@ function BackupUI.showBeamReceiveDialog()
             },
         }
         UIManager:show(pin_dialog)
+        BackupConductor.trackWidget(pin_dialog)
     end)
 end
 
@@ -3650,6 +3761,7 @@ function BackupUI.showCloudProviderPicker(on_finish_cb)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -3704,6 +3816,7 @@ function BackupUI.showCloudProviderPicker(on_finish_cb)
         buttons = buttons,
     }
     UIManager:show(dialog)
+    BackupConductor.trackWidget(dialog)
 end
 
 --- Shows the provider-specific configuration dialog.
@@ -3739,6 +3852,7 @@ function BackupUI.showCloudConfigDialog(provider, on_finish_cb)
                     {
                         text = _("Disconnect / Log Out"),
                         callback = function()
+                            BackupConductor.untrackWidget(gdialog)
                             UIManager:close(gdialog)
                             OAuth.clearTokens(provider)
                             UIManager:show(InfoMessage:new{ text = string.format(_("Disconnected from %s."), prov_label), timeout = 3 })
@@ -3751,6 +3865,7 @@ function BackupUI.showCloudConfigDialog(provider, on_finish_cb)
                         text = _("Done"),
                         bold = true,
                         callback = function()
+                            BackupConductor.untrackWidget(gdialog)
                             UIManager:close(gdialog)
                             if on_finish_cb then UIManager:nextTick(on_finish_cb) end
                         end,
@@ -3762,6 +3877,7 @@ function BackupUI.showCloudConfigDialog(provider, on_finish_cb)
                 buttons = buttons,
             }
             UIManager:show(gdialog)
+            BackupConductor.trackWidget(gdialog)
             return
         end
 
@@ -3795,6 +3911,7 @@ function BackupUI.showCloudConfigDialog(provider, on_finish_cb)
                     if auth_dialog then
                         local d = auth_dialog
                         auth_dialog = nil
+                        BackupConductor.untrackWidget(d)
                         UIManager:close(d)
                     end
                 end
@@ -3907,6 +4024,7 @@ function BackupUI.showCloudConfigDialog(provider, on_finish_cb)
 
                 auth_dialog:addWidget(content)
                 UIManager:show(auth_dialog)
+                BackupConductor.trackWidget(auth_dialog)
 
                 -- Polling loop
                 local poll_interval = math.max(3, info.interval or 5)
@@ -4238,77 +4356,92 @@ function BackupUI.showCloudUploadDialog(filepath, on_finish_cb)
         progress_dlg:show()
 
         UIManager:nextTick(function()
-            local upload_opts = {
-                is_canceled = function() return progress_dlg:isCanceled() end,
-                on_progress = function(sent, total, stage)
-                    if progress_dlg:isCanceled() then return end
-                    if stage == "connecting" then
-                        progress_dlg:update{
-                            progress = 5,
-                            subtitle = _("Connecting to cloud..."),
-                        }
-                    elseif stage == "finalizing" then
-                        progress_dlg:update{
-                            progress = 95,
-                            subtitle = _("Finalizing upload..."),
-                        }
-                    else
-                        local pct = (total and total > 0) and math.floor((sent / total) * 100) or 0
-                        local sub
-                        if total and total > 0 and util and util.getFriendlySize then
-                            sub = string.format(_("Uploading: %s / %s (%d%%)"),
-                                util.getFriendlySize(sent), util.getFriendlySize(total), pct)
-                        else
-                            sub = _("Uploading backup archive...")
-                        end
-                        progress_dlg:update{
-                            progress = pct,
-                            subtitle = sub,
-                        }
+            BackupConductor.requestSlot({
+                task = "cloud_upload",
+                priority = "foreground",
+                lease_s = 600,
+                subprocess = (provider == Constants.CLOUD_PROVIDERS.SFTP),
+                cleanup_gc = true,
+                cancel = function()
+                    if progress_dlg and not progress_dlg.is_closed then
+                        progress_dlg:triggerCancel()
                     end
                 end,
-            }
-
-            Cloud.upload(filepath, upload_opts, function(ok, res)
-                local was_canceled = progress_dlg:isCanceled()
-                progress_dlg:close()
-
-                if was_canceled or (not ok and tostring(res):find("canceled")) then
-                    UIManager:show(InfoMessage:new{
-                        text = _("Cloud upload canceled."),
-                        timeout = 3,
-                    })
-                    if on_finish_cb then UIManager:nextTick(on_finish_cb) end
-                    return
-                end
-
-                if ok then
-                    if s.delete_local_after_cloud_upload then
-                        pcall(os.remove, filepath)
-                    end
-                    local filename = filepath:match("([^/\\]+)$") or "backup archive"
-                    UIManager:show(InfoMessage:new{
-                        text = string.format(_("Backup uploaded to %s successfully!\n\nFile: %s"), Cloud.getProviderLabel(provider), filename),
-                        timeout = 4,
-                        dismiss_callback = function()
-                            UIManager:setDirty("all", "ui")
+                run = function(done)
+                    local upload_opts = {
+                        is_canceled = function() return progress_dlg:isCanceled() end,
+                        on_progress = function(sent, total, stage)
+                            if progress_dlg:isCanceled() then return end
+                            if stage == "connecting" then
+                                progress_dlg:update{
+                                    progress = 5,
+                                    subtitle = _("Connecting to cloud..."),
+                                }
+                            elseif stage == "finalizing" then
+                                progress_dlg:update{
+                                    progress = 95,
+                                    subtitle = _("Finalizing upload..."),
+                                }
+                            else
+                                local pct = (total and total > 0) and math.floor((sent / total) * 100) or 0
+                                local sub
+                                if total and total > 0 and util and util.getFriendlySize then
+                                    sub = string.format(_("Uploading: %s / %s (%d%%)"),
+                                        util.getFriendlySize(sent), util.getFriendlySize(total), pct)
+                                else
+                                    sub = _("Uploading backup archive...")
+                                end
+                                progress_dlg:update{
+                                    progress = pct,
+                                    subtitle = sub,
+                                }
+                            end
                         end,
-                    })
-                    if on_finish_cb then UIManager:nextTick(on_finish_cb) end
-                else
-                    UIManager:show(ConfirmBox:new{
-                        text = string.format(_("Cloud upload failed:\n%s"), tostring(res)),
-                        ok_text = _("Retry"),
-                        cancel_text = _("Cancel"),
-                        ok_callback = function()
-                            BackupUI.showCloudUploadDialog(filepath, on_finish_cb)
-                        end,
-                        cancel_callback = function()
+                    }
+
+                    Cloud.upload(filepath, upload_opts, function(ok, res)
+                        local was_canceled = progress_dlg:isCanceled()
+                        progress_dlg:close()
+                        done()
+
+                        if was_canceled or (not ok and tostring(res):find("canceled")) then
+                            UIManager:show(InfoMessage:new{
+                                text = _("Cloud upload canceled."),
+                                timeout = 3,
+                            })
                             if on_finish_cb then UIManager:nextTick(on_finish_cb) end
-                        end,
-                    })
-                end
-            end)
+                            return
+                        end
+
+                        if ok then
+                            if s.delete_local_after_cloud_upload then
+                                pcall(os.remove, filepath)
+                            end
+                            local filename = filepath:match("([^/\\]+)$") or "backup archive"
+                            UIManager:show(InfoMessage:new{
+                                text = string.format(_("Backup uploaded to %s successfully!\n\nFile: %s"), Cloud.getProviderLabel(provider), filename),
+                                timeout = 4,
+                                dismiss_callback = function()
+                                    UIManager:setDirty("all", "ui")
+                                end,
+                            })
+                            if on_finish_cb then UIManager:nextTick(on_finish_cb) end
+                        else
+                            UIManager:show(ConfirmBox:new{
+                                text = string.format(_("Cloud upload failed:\n%s"), tostring(res)),
+                                ok_text = _("Retry"),
+                                cancel_text = _("Cancel"),
+                                ok_callback = function()
+                                    BackupUI.showCloudUploadDialog(filepath, on_finish_cb)
+                                end,
+                                cancel_callback = function()
+                                    if on_finish_cb then UIManager:nextTick(on_finish_cb) end
+                                end,
+                            })
+                        end
+                    end)
+                end,
+            })
         end)
     end, function()
         if on_finish_cb then UIManager:nextTick(on_finish_cb) end
@@ -4404,41 +4537,56 @@ function BackupUI.showCloudDownloadDialog(on_finish_cb)
                                 end,
                             }
 
-                            Cloud.download(b, local_path, dl_opts, function(dl_ok, dl_res)
-                                local was_canceled = progress_dlg:isCanceled()
-                                progress_dlg:close()
+                            BackupConductor.requestSlot({
+                                task = "cloud_download",
+                                priority = "foreground",
+                                lease_s = 600,
+                                subprocess = (provider == Constants.CLOUD_PROVIDERS.SFTP),
+                                cleanup_gc = true,
+                                cancel = function()
+                                    if progress_dlg and not progress_dlg.is_closed then
+                                        progress_dlg:triggerCancel()
+                                    end
+                                end,
+                                run = function(done)
+                                    Cloud.download(b, local_path, dl_opts, function(dl_ok, dl_res)
+                                        local was_canceled = progress_dlg:isCanceled()
+                                        progress_dlg:close()
+                                        done()
 
-                                if was_canceled or (not dl_ok and tostring(dl_res):find("canceled")) then
-                                    UIManager:show(InfoMessage:new{
-                                        text = _("Cloud download canceled."),
-                                        timeout = 3,
-                                    })
-                                    if on_finish_cb then UIManager:nextTick(on_finish_cb) end
-                                    return
-                                end
-
-                                if dl_ok then
-                                    UIManager:show(InfoMessage:new{
-                                        text = string.format(_("Downloaded %s successfully!"), b.filename),
-                                        timeout = 2,
-                                    })
-                                    UIManager:nextTick(function()
-                                        BackupUI.showArchiveDetailSheet(local_path, on_finish_cb)
-                                    end)
-                                else
-                                    UIManager:show(ConfirmBox:new{
-                                        text = string.format(_("Download failed:\n%s"), tostring(dl_res)),
-                                        ok_text = _("Retry"),
-                                        cancel_text = _("Cancel"),
-                                        ok_callback = function()
-                                            BackupUI.showCloudDownloadDialog(on_finish_cb)
-                                        end,
-                                        cancel_callback = function()
+                                        if was_canceled or (not dl_ok and tostring(dl_res):find("canceled")) then
+                                            UIManager:show(InfoMessage:new{
+                                                text = _("Cloud download canceled."),
+                                                timeout = 3,
+                                            })
                                             if on_finish_cb then UIManager:nextTick(on_finish_cb) end
-                                        end,
-                                    })
-                                end
-                            end)
+                                            return
+                                        end
+
+                                        if dl_ok then
+                                            UIManager:show(InfoMessage:new{
+                                                text = string.format(_("Downloaded %s successfully!"), b.filename),
+                                                timeout = 2,
+                                            })
+                                            UIManager:nextTick(function()
+                                                BackupUI.showArchiveDetailSheet(local_path, on_finish_cb)
+                                            end)
+                                        else
+                                            UIManager:show(ConfirmBox:new{
+                                                text = string.format(_("Download failed:\n%s"), tostring(dl_res)),
+                                                ok_text = _("Retry"),
+                                                cancel_text = _("Cancel"),
+                                                ok_callback = function()
+                                                    BackupUI.showCloudDownloadDialog(on_finish_cb)
+                                                end,
+                                                cancel_callback = function()
+                                                    if on_finish_cb then UIManager:nextTick(on_finish_cb) end
+                                                end,
+                                            })
+                                        end
+                                    end)
+                                end,
+                            })
                         end,
                     },
                 })
@@ -4459,6 +4607,7 @@ function BackupUI.showCloudDownloadDialog(on_finish_cb)
                 buttons = buttons,
             }
             UIManager:show(dialog)
+            BackupConductor.trackWidget(dialog)
         end)
     end, function()
         if on_finish_cb then UIManager:nextTick(on_finish_cb) end
@@ -4521,6 +4670,7 @@ function BackupUI.showManageCloudBackupsDialog(on_finish_cb)
                                 if detail_dialog then
                                     local dd = detail_dialog
                                     detail_dialog = nil
+                                    BackupConductor.untrackWidget(dd)
                                     UIManager:close(dd)
                                 end
                             end
@@ -4557,41 +4707,56 @@ function BackupUI.showManageCloudBackupsDialog(on_finish_cb)
                                                 end,
                                             }
 
-                                            Cloud.download(b, local_path, dl_opts, function(dl_ok, dl_res)
-                                                local was_canceled = progress_dlg:isCanceled()
-                                                progress_dlg:close()
+                                            BackupConductor.requestSlot({
+                                                task = "cloud_download",
+                                                priority = "foreground",
+                                                lease_s = 600,
+                                                subprocess = (provider == Constants.CLOUD_PROVIDERS.SFTP),
+                                                cleanup_gc = true,
+                                                cancel = function()
+                                                    if progress_dlg and not progress_dlg.is_closed then
+                                                        progress_dlg:triggerCancel()
+                                                    end
+                                                end,
+                                                run = function(done)
+                                                    Cloud.download(b, local_path, dl_opts, function(dl_ok, dl_res)
+                                                        local was_canceled = progress_dlg:isCanceled()
+                                                        progress_dlg:close()
+                                                        done()
 
-                                                if was_canceled or (not dl_ok and tostring(dl_res):find("canceled")) then
-                                                    UIManager:show(InfoMessage:new{
-                                                        text = _("Cloud download canceled."),
-                                                        timeout = 3,
-                                                    })
-                                                    UIManager:nextTick(function()
-                                                        BackupUI.showManageCloudBackupsDialog(on_finish_cb)
-                                                    end)
-                                                    return
-                                                end
+                                                        if was_canceled or (not dl_ok and tostring(dl_res):find("canceled")) then
+                                                            UIManager:show(InfoMessage:new{
+                                                                text = _("Cloud download canceled."),
+                                                                timeout = 3,
+                                                            })
+                                                            UIManager:nextTick(function()
+                                                                BackupUI.showManageCloudBackupsDialog(on_finish_cb)
+                                                            end)
+                                                            return
+                                                        end
 
-                                                if dl_ok then
-                                                    UIManager:show(InfoMessage:new{
-                                                        text = string.format(_("Downloaded %s successfully!"), b.filename),
-                                                        timeout = 2,
-                                                    })
-                                                    UIManager:nextTick(function()
-                                                        BackupUI.showArchiveDetailSheet(local_path, function()
-                                                            BackupUI.showManageCloudBackupsDialog(on_finish_cb)
-                                                        end)
+                                                        if dl_ok then
+                                                            UIManager:show(InfoMessage:new{
+                                                                text = string.format(_("Downloaded %s successfully!"), b.filename),
+                                                                timeout = 2,
+                                                            })
+                                                            UIManager:nextTick(function()
+                                                                BackupUI.showArchiveDetailSheet(local_path, function()
+                                                                    BackupUI.showManageCloudBackupsDialog(on_finish_cb)
+                                                                end)
+                                                            end)
+                                                        else
+                                                            UIManager:show(InfoMessage:new{
+                                                                text = string.format(_("Download failed: %s"), tostring(dl_res)),
+                                                                timeout = 4,
+                                                            })
+                                                            UIManager:nextTick(function()
+                                                                BackupUI.showManageCloudBackupsDialog(on_finish_cb)
+                                                            end)
+                                                        end
                                                     end)
-                                                else
-                                                    UIManager:show(InfoMessage:new{
-                                                        text = string.format(_("Download failed: %s"), tostring(dl_res)),
-                                                        timeout = 4,
-                                                    })
-                                                    UIManager:nextTick(function()
-                                                        BackupUI.showManageCloudBackupsDialog(on_finish_cb)
-                                                    end)
-                                                end
-                                            end)
+                                                end,
+                                            })
                                         end,
                                     },
                                 },
@@ -4643,6 +4808,7 @@ function BackupUI.showManageCloudBackupsDialog(on_finish_cb)
                                 buttons = detail_buttons,
                             }
                             UIManager:show(detail_dialog)
+                            BackupConductor.trackWidget(detail_dialog)
                         end,
                     },
                 })
@@ -4663,6 +4829,7 @@ function BackupUI.showManageCloudBackupsDialog(on_finish_cb)
                 buttons = buttons,
             }
             UIManager:show(dialog)
+            BackupConductor.trackWidget(dialog)
         end)
     end, function()
         if on_finish_cb then UIManager:nextTick(on_finish_cb) end

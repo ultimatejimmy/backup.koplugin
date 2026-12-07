@@ -13,6 +13,11 @@ local BackupUI = require("backup_ui")
 local RestoreEngine = require("backup_restore")
 local Beam = require("backup_beam")
 local BackupScheduler = require("backup_scheduler")
+local BackupConductor = require("backup_conductor")
+
+-- Install statistics/vocabulary databases staged by a previous restore. This runs
+-- when KOReader loads plugin modules, before any plugin instance opens them.
+pcall(function() RestoreEngine.applyPendingDatabases() end)
 
 -- Rotate beam diagnostics log on startup (keeps last 500 lines)
 pcall(function() Beam.getLogger().rotate(500) end)
@@ -78,6 +83,7 @@ function Backup:init()
     if self.ui and self.ui.menu then
         self.ui.menu:registerToMainMenu(self)
     end
+    pcall(function() BackupConductor.ensureRegistered(false) end)
     pcall(function() BackupScheduler.startGracePeriodTimer() end)
 end
 
@@ -202,6 +208,7 @@ end
 
 function Backup:addToMainMenu(menu_items)
     injectIntoToolsMenu()
+    pcall(function() BackupConductor.ensureRegistered(true) end)
     local items = self:getSubMenuItems()
     menu_items.backup = {
         sorting_hint = "tools",
@@ -217,6 +224,7 @@ end
 -- Re-enforce ordering when reader opens a document
 function Backup:onReaderReady()
     injectIntoToolsMenu()
+    pcall(function() BackupConductor.ensureRegistered(true) end)
     pcall(function() BackupScheduler.startGracePeriodTimer() end)
 end
 
@@ -225,11 +233,16 @@ function Backup:onResume()
 end
 
 function Backup:onSuspend()
-    pcall(function() BackupScheduler.cancelGracePeriodTimer() end)
+    pcall(function() BackupConductor.cancelBackgroundWork() end)
 end
 
 function Backup:onCloseWidget()
-    pcall(function() BackupScheduler.cancelGracePeriodTimer() end)
+    pcall(function() BackupConductor.cancelBackgroundWork() end)
+end
+
+function Backup:onMemoryReclaim(level)
+    BackupConductor.reclaimCaches(level)
+    return false
 end
 
 return Backup

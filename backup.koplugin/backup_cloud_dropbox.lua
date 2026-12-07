@@ -317,6 +317,8 @@ local function uploadChunkedSession(token, local_path, remote_path, file_size, o
         end
 
         offset = offset + #chunk
+        chunk = nil
+        collectgarbage("step", 128)
         if opts.on_progress then
             opts.on_progress(offset, file_size, "uploading")
         end

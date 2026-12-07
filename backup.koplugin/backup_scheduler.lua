@@ -12,6 +12,7 @@ local ArchiverMgr = require("backup_archiver")
 local Retention = require("backup_retention")
 local Cloud = require("backup_cloud")
 local BackupProgress = require("backup_progress")
+local BackupConductor = require("backup_conductor")
 
 local ok_ui, UIManager = pcall(require, "ui/uimanager")
 if not ok_ui or not UIManager then UIManager = _G.UIManager end
@@ -34,7 +35,12 @@ if not ok_util or not util then util = _G.util end
 local BackupScheduler = {
     _timer_action = nil,
     _active_reminder_dialog = nil,
+    _active_snooze_dialog = nil,
 }
+
+function BackupScheduler.hasActiveDialog()
+    return BackupScheduler._active_reminder_dialog ~= nil or BackupScheduler._active_snooze_dialog ~= nil
+end
 
 --- Retrieves active plugin settings.
 function BackupScheduler.getSettings()
@@ -128,7 +134,22 @@ function BackupScheduler.startGracePeriodTimer(delay)
     action = function()
         BackupScheduler._timer_action = nil
         if BackupScheduler.isDue() then
-            BackupScheduler.showReminderDialog()
+            BackupConductor.requestSlot({
+                task = "scheduled_reminder_check",
+                priority = "idle_bg",
+                dedupe_key = "backup:scheduled_reminder",
+                sync = true,
+                run = function()
+                    if BackupScheduler.isDue() then
+                        BackupScheduler.showReminderDialog()
+                    end
+                end,
+                on_rejected = function(reason)
+                    if reason == "low_memory" then
+                        BackupScheduler.startGracePeriodTimer(300)
+                    end
+                end,
+            })
         end
     end
 
@@ -163,7 +184,22 @@ function BackupScheduler.snooze(seconds)
             action = function()
                 BackupScheduler._timer_action = nil
                 if BackupScheduler.isDue() then
-                    BackupScheduler.showReminderDialog()
+                    BackupConductor.requestSlot({
+                        task = "scheduled_reminder_check",
+                        priority = "idle_bg",
+                        dedupe_key = "backup:scheduled_reminder",
+                        sync = true,
+                        run = function()
+                            if BackupScheduler.isDue() then
+                                BackupScheduler.showReminderDialog()
+                            end
+                        end,
+                        on_rejected = function(reason)
+                            if reason == "low_memory" then
+                                BackupScheduler.startGracePeriodTimer(300)
+                            end
+                        end,
+                    })
                 end
             end
             BackupScheduler._timer_action = action
@@ -186,6 +222,8 @@ function BackupScheduler.showSnoozeDialog(on_back_cb)
         if dialog then
             local d = dialog
             dialog = nil
+            BackupScheduler._active_snooze_dialog = nil
+            BackupConductor.untrackWidget(d)
             UIManager:close(d)
         end
     end
@@ -257,6 +295,8 @@ function BackupScheduler.showSnoozeDialog(on_back_cb)
             BackupScheduler.snooze(default_snooze)
         end,
     }
+    BackupScheduler._active_snooze_dialog = dialog
+    BackupConductor.trackWidget(dialog)
     UIManager:show(dialog)
 end
 
@@ -269,6 +309,12 @@ function BackupScheduler.showReminderDialog(on_settings_cb)
     local last_str = BackupScheduler.formatLastBackupTime(s.auto_backup_last_time)
 
     local confirm
+    local function clearReminderRef()
+        if BackupScheduler._active_reminder_dialog == confirm then
+            BackupScheduler._active_reminder_dialog = nil
+        end
+        BackupConductor.untrackWidget(confirm)
+    end
     confirm = ConfirmBox:new{
         title = _("Backup Reminder"),
         text = string.format(_("Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"), last_str),
@@ -279,6 +325,7 @@ function BackupScheduler.showReminderDialog(on_settings_cb)
                 {
                     text = _("Open Settings"),
                     callback = function()
+                        clearReminderRef()
                         if on_settings_cb then
                             on_settings_cb()
                         else
@@ -292,18 +339,22 @@ function BackupScheduler.showReminderDialog(on_settings_cb)
             },
         },
         ok_callback = function()
-            BackupScheduler._active_reminder_dialog = nil
+            clearReminderRef()
             BackupScheduler.executeQuickBackup()
         end,
         cancel_callback = function()
-            BackupScheduler._active_reminder_dialog = nil
+            clearReminderRef()
             BackupScheduler.showSnoozeDialog(function()
                 BackupScheduler.showReminderDialog(on_settings_cb)
             end)
         end,
+        tap_close_callback = function()
+            clearReminderRef()
+        end,
     }
 
     BackupScheduler._active_reminder_dialog = confirm
+    BackupConductor.trackWidget(confirm)
     UIManager:show(confirm)
 end
 
@@ -368,106 +419,134 @@ function BackupScheduler.executeQuickBackup(opts, on_finish_cb)
         }
     end
 
-    local function runArchiving()
-        local ok, res = ArchiverMgr.createBackup{
-            archive_path = full_archive_path,
-            format = format,
-            components = components,
-            selected_plugins = selected_plugins,
-            selected_patches = selected_patches,
-            selected_fonts = selected_fonts,
-            selected_dictionaries = selected_dicts,
-            book_mode = s.book_backup_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS,
-            selected_folders = s.selected_book_folders,
-            backup_name = archive_name,
-            data_dir = data_dir,
-            books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
-            books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
-            is_canceled = function() return progress_dlg and progress_dlg:isCanceled() end,
-            on_progress = function(curr_files, total_files, curr_bytes, total_bytes, current_path)
-                setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
-            end,
-        }
-
-        local was_canceled = progress_dlg and progress_dlg:isCanceled()
-        if progress_dlg then
-            progress_dlg:close()
-        end
-
-        local function showResultInfo(text, timeout, cb)
-            if InfoMessage and UIManager then
-                UIManager:show(InfoMessage:new{
-                    text = text,
-                    timeout = timeout or 4,
-                    dismiss_callback = function()
-                        if UIManager.setDirty then UIManager:setDirty("all", "ui") end
-                    end,
-                })
-            end
-            if cb then
-                if UIManager and UIManager.nextTick then
-                    UIManager:nextTick(cb)
-                else
-                    cb()
+    local function runArchivingWithSlot()
+        BackupConductor.requestSlot({
+            task = "scheduled_backup",
+            priority = "foreground",
+            lease_s = 600,
+            cleanup_gc = true,
+            cancel = function()
+                if progress_dlg and not progress_dlg.is_closed then
+                    progress_dlg:triggerCancel()
                 end
-            end
-        end
+            end,
+            run = function(done)
+                local ok, res = ArchiverMgr.createBackup{
+                    archive_path = full_archive_path,
+                    format = format,
+                    components = components,
+                    selected_plugins = selected_plugins,
+                    selected_patches = selected_patches,
+                    selected_fonts = selected_fonts,
+                    selected_dictionaries = selected_dicts,
+                    book_mode = s.book_backup_mode or Constants.BOOK_BACKUP_MODES.IN_PROGRESS,
+                    selected_folders = s.selected_book_folders,
+                    backup_name = archive_name,
+                    data_dir = data_dir,
+                    books_dirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs(),
+                    books_dir = (s.custom_books_dirs and s.custom_books_dirs[1]) or s.custom_books_dir or ArchiverMgr.getEffectiveBooksDir(),
+                    is_canceled = function() return progress_dlg and progress_dlg:isCanceled() end,
+                    on_progress = function(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                        setPbarProgress(curr_files, total_files, curr_bytes, total_bytes, current_path)
+                    end,
+                }
 
-        if was_canceled or (not ok and tostring(res):find("canceled")) then
-            pcall(os.remove, full_archive_path)
-            showResultInfo(_("Scheduled backup canceled."), 3, on_finish_cb)
-            return
-        end
+                local was_canceled = progress_dlg and progress_dlg:isCanceled()
+                if progress_dlg then
+                    progress_dlg:close()
+                end
 
-        if not ok then
-            showResultInfo(string.format(_("Scheduled backup failed:\n%s"), tostring(res)), 5, on_finish_cb)
-            return
-        end
-
-        -- Update last backup time and clear snooze
-        s.auto_backup_last_time = os.time()
-        s.auto_backup_snoozed_until = nil
-        BackupScheduler.saveSettings()
-
-        -- Prune local retention
-        if s.retention_limit and s.retention_limit > 0 then
-            Retention.prune(backup_dir, s.retention_limit)
-        end
-
-        local sz_str = Retention.formatSize(res.size or 0)
-        local file_count = res.file_count or 0
-
-        -- Check if cloud upload is requested
-        local is_cloud_enabled = s.auto_backup_cloud_upload and Cloud.isConfigured(s.cloud_provider)
-        local is_online = NetworkMgr and NetworkMgr.isOnline and NetworkMgr:isOnline()
-
-        if is_cloud_enabled and is_online then
-            if ok_ui_mod and BackupUI and BackupUI.showCloudUploadDialog then
-                UIManager:nextTick(function()
-                    BackupUI.showCloudUploadDialog(full_archive_path, on_finish_cb)
-                end)
-            else
-                Cloud.upload(full_archive_path, {}, function(ok_up)
-                    if ok_up and s.delete_local_after_cloud_upload then
-                        pcall(os.remove, full_archive_path)
+                local function showResultInfo(text, timeout, cb)
+                    if InfoMessage and UIManager then
+                        UIManager:show(InfoMessage:new{
+                            text = text,
+                            timeout = timeout or 4,
+                            dismiss_callback = function()
+                                if UIManager.setDirty then UIManager:setDirty("all", "ui") end
+                            end,
+                        })
                     end
-                    showResultInfo(string.format(_("Scheduled backup created and uploaded to %s!\n\nFile: %s\nSize: %s"),
-                        Cloud.getProviderLabel(s.cloud_provider), filename, sz_str), 5, on_finish_cb)
-                end)
-            end
-        elseif is_cloud_enabled and not is_online then
-            showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d\n\n(Cloud upload skipped: Wi-Fi offline)"),
-                filename, sz_str, file_count), 5, on_finish_cb)
-        else
-            showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"),
-                filename, sz_str, file_count), 4, on_finish_cb)
-        end
+                    if cb then
+                        if UIManager and UIManager.nextTick then
+                            UIManager:nextTick(cb)
+                        else
+                            cb()
+                        end
+                    end
+                end
+
+                if was_canceled or (not ok and tostring(res):find("canceled")) then
+                    pcall(os.remove, full_archive_path)
+                    done()
+                    showResultInfo(_("Scheduled backup canceled."), 3, on_finish_cb)
+                    return
+                end
+
+                if not ok then
+                    done()
+                    showResultInfo(string.format(_("Scheduled backup failed:\n%s"), tostring(res)), 5, on_finish_cb)
+                    return
+                end
+
+                -- Update last backup time and clear snooze
+                s.auto_backup_last_time = os.time()
+                s.auto_backup_snoozed_until = nil
+                BackupScheduler.saveSettings()
+
+                -- Prune local retention
+                if s.retention_limit and s.retention_limit > 0 then
+                    Retention.prune(backup_dir, s.retention_limit)
+                end
+
+                local sz_str = Retention.formatSize(res.size or 0)
+                local file_count = res.file_count or 0
+
+                -- Release archive slot before chaining into optional cloud upload
+                done()
+
+                -- Check if cloud upload is requested
+                local is_cloud_enabled = s.auto_backup_cloud_upload and Cloud.isConfigured(s.cloud_provider)
+                local is_online = NetworkMgr and NetworkMgr.isOnline and NetworkMgr:isOnline()
+
+                if is_cloud_enabled and is_online then
+                    if ok_ui_mod and BackupUI and BackupUI.showCloudUploadDialog then
+                        UIManager:nextTick(function()
+                            BackupUI.showCloudUploadDialog(full_archive_path, on_finish_cb)
+                        end)
+                    else
+                        BackupConductor.requestSlot({
+                            task = "cloud_upload",
+                            priority = "foreground",
+                            lease_s = 600,
+                            subprocess = (s.cloud_provider == Constants.CLOUD_PROVIDERS.SFTP),
+                            cleanup_gc = true,
+                            run = function(upload_done)
+                                Cloud.upload(full_archive_path, {}, function(ok_up)
+                                    upload_done()
+                                    if ok_up and s.delete_local_after_cloud_upload then
+                                        pcall(os.remove, full_archive_path)
+                                    end
+                                    showResultInfo(string.format(_("Scheduled backup created and uploaded to %s!\n\nFile: %s\nSize: %s"),
+                                        Cloud.getProviderLabel(s.cloud_provider), filename, sz_str), 5, on_finish_cb)
+                                end)
+                            end,
+                        })
+                    end
+                elseif is_cloud_enabled and not is_online then
+                    showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d\n\n(Cloud upload skipped: Wi-Fi offline)"),
+                        filename, sz_str, file_count), 5, on_finish_cb)
+                else
+                    showResultInfo(string.format(_("Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"),
+                        filename, sz_str, file_count), 4, on_finish_cb)
+                end
+            end,
+        })
     end
 
     if UIManager and UIManager.nextTick then
-        UIManager:nextTick(runArchiving)
+        UIManager:nextTick(runArchivingWithSlot)
     else
-        runArchiving()
+        runArchivingWithSlot()
     end
 end
 

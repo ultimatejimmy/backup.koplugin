@@ -133,6 +133,15 @@ Constants.COMPONENTS = {
     BOOKS = "books",
 }
 
+-- SQLite databases owned by the HISTORY component. Only these are ever backed up
+-- or restored; other databases (e.g. CoverBrowser's bookinfo_cache.sqlite3) are
+-- held open by KOReader for the whole session and must never be swapped.
+Constants.HISTORY_DATABASES = { "statistics.sqlite3", "vocabulary_builder.sqlite3" }
+
+-- Restored databases are staged next to the live file with this suffix and only
+-- moved into place on the next KOReader start, before any plugin opens them.
+Constants.PENDING_DB_SUFFIX = ".pending"
+
 -- Default selection states for components when creating a backup
 Constants.DEFAULT_COMPONENT_SELECTION = {
     [Constants.COMPONENTS.SETTINGS] = true,

@@ -215,6 +215,52 @@ describe("backup_archiver", function()
             os.execute("rm -rf " .. data_dir)
         end)
 
+        it("archives a consistent VACUUM INTO snapshot of history databases instead of db + wal", function()
+            local lfs = require("libs/libkoreader-lfs")
+            local data_dir = "/tmp/test_stats_snapshot_data"
+            os.execute("mkdir -p " .. data_dir .. "/settings")
+            local function write(p, s) local f = assert(io.open(p, "wb")); f:write(s); f:close() end
+            write(data_dir .. "/settings/statistics.sqlite3", "SQLite format 3\0live_db")
+            write(data_dir .. "/settings/statistics.sqlite3-wal", "live_wal_frames")
+
+            local orig_sq3 = package.loaded["ljsqlite3"]
+            package.loaded["ljsqlite3"] = {
+                open = function(path)
+                    return {
+                        exec = function(_, sql)
+                            local dest = sql:match("^VACUUM INTO '(.*)';$")
+                            if dest then write(dest, "SQLite format 3\0consistent_snapshot") end
+                        end,
+                        close = function() end,
+                    }
+                end,
+            }
+
+            local out = "/tmp/test_history_snapshot.tar"
+            local ok, err = ArchiverMgr.createBackup{
+                archive_path = out,
+                format = "tar",
+                backup_name = "test_history_snapshot",
+                data_dir = data_dir,
+                components = { history = true },
+            }
+            package.loaded["ljsqlite3"] = orig_sq3
+            assert.is_true(ok, tostring(err))
+
+            local f = io.open(out, "rb")
+            local c = f:read("*all")
+            f:close()
+            os.remove(out)
+
+            assert.is_not_nil(c:find("consistent_snapshot", 1, true))
+            assert.is_nil(c:find("live_db", 1, true))
+            assert.is_nil(c:find("statistics.sqlite3-wal", 1, true))
+            -- temporary snapshot directory is removed after the archive is written
+            assert.is_nil(lfs.attributes(data_dir .. "/cache/backup_db_snapshot", "mode"))
+
+            os.execute("rm -rf " .. data_dir)
+        end)
+
         it("gracefully fails when given invalid archive path", function()
             local ok, err = ArchiverMgr.createBackup{
                 archive_path = nil,

@@ -20,6 +20,15 @@ end
 
 local ok_ds, DataStorage = pcall(require, "datastorage")
 local ok_util, util = pcall(require, "util")
+local ok_logger, logger = pcall(require, "logger")
+if not ok_logger or not logger then
+    logger = {
+        warn = function(...) end,
+        info = function(...) end,
+        dbg = function(...) end,
+        error = function(...) end,
+    }
+end
 local Localization = require("localization_backup")
 local _ = Localization:getHelper()
 
@@ -58,6 +67,204 @@ function RestoreEngine.removeDir(dir_path)
     else
         os.remove(dir_path)
     end
+end
+
+--- Copies a single file using 64 KB chunks to prevent excessive memory allocations.
+function RestoreEngine.copyFileChunked(src_path, dest_path)
+    local sf = io.open(src_path, "rb")
+    if not sf then return false, "Cannot open source file: " .. tostring(src_path) end
+    local df = io.open(dest_path, "wb")
+    if not df then
+        sf:close()
+        return false, "Cannot open destination file: " .. tostring(dest_path)
+    end
+    local CHUNK_SIZE = 65536
+    while true do
+        local chunk = sf:read(CHUNK_SIZE)
+        if not chunk or #chunk == 0 then break end
+        df:write(chunk)
+    end
+    df:close()
+    sf:close()
+    return true
+end
+
+--- Validates a staged SQLite database and stages it for installation on next start.
+-- The live database is never touched here: KOReader (statistics, vocabulary builder)
+-- may hold it open, and swapping it or deleting its -wal/-shm under an open
+-- connection lets a write-ahead log from one database be replayed into another,
+-- which corrupts it and crashes KOReader on the next launch (issue #22).
+-- Any staged WAL is folded into the main file first; if that cannot be done the
+-- database is rejected rather than installed alongside a WAL that may not match.
+-- @return boolean ok, string|nil err
+function RestoreEngine.restoreSqliteDatabase(staged_dir, target_dir, db_name)
+    local staged_db = staged_dir .. "/" .. db_name
+    if not lfs or not lfs.attributes or lfs.attributes(staged_db, "mode") ~= "file" then
+        return false, "Staged database file not found: " .. tostring(db_name)
+    end
+
+    -- Verify SQLite3 file header (first 16 bytes must equal "SQLite format 3\0")
+    local f = io.open(staged_db, "rb")
+    if not f then return false, "Cannot read staged database: " .. tostring(db_name) end
+    local header = f:read(16)
+    f:close()
+    if not header or header ~= "SQLite format 3\0" then
+        return false, "Invalid SQLite database format for " .. tostring(db_name)
+    end
+
+    local staged_wal = staged_db .. "-wal"
+    local wal_size = lfs.attributes(staged_wal, "size") or 0
+    local carry_wal = false
+
+    local ok_sq3, SQ3 = pcall(require, "ljsqlite3")
+    if ok_sq3 and SQ3 and type(SQ3.open) == "function" then
+        local ok_open, db = pcall(SQ3.open, staged_db)
+        if not ok_open or not db then
+            return false, "Cannot open staged database " .. db_name .. ": " .. tostring(db)
+        end
+        local check_err
+        if wal_size > 0 then
+            -- busy must be 0 and every WAL frame must have been checkpointed
+            local ok_cp, busy, log_frames, ckpt_frames = pcall(function()
+                local row = db:exec("PRAGMA wal_checkpoint(TRUNCATE);")
+                if type(row) ~= "table" then return 0, 0, 0 end
+                return tonumber(row[1] and row[1][1]) or 0,
+                       tonumber(row[2] and row[2][1]) or 0,
+                       tonumber(row[3] and row[3][1]) or 0
+            end)
+            if not ok_cp then
+                check_err = "WAL checkpoint failed on " .. db_name .. ": " .. tostring(busy)
+            elseif busy ~= 0 or (log_frames > 0 and ckpt_frames < log_frames) then
+                check_err = "WAL checkpoint incomplete on " .. db_name
+            end
+        end
+        if not check_err then
+            local ok_check, check_res = pcall(function() return db:rowexec("PRAGMA quick_check(1);") end)
+            if not ok_check then
+                check_err = "SQLite quick_check could not run on " .. db_name .. ": " .. tostring(check_res)
+            elseif tostring(check_res):lower() ~= "ok" then
+                check_err = "SQLite quick_check failed on " .. db_name .. ": " .. tostring(check_res)
+            end
+        end
+        pcall(function() db:close() end)
+        if check_err then return false, check_err end
+    elseif wal_size > 0 then
+        -- No SQLite library to merge with: ship the WAL alongside so it is installed
+        -- together with the database it belongs to.
+        carry_wal = true
+    end
+
+    if util and util.makePath then util.makePath(target_dir) end
+
+    local pending = target_dir .. "/" .. db_name .. Constants.PENDING_DB_SUFFIX
+    local pending_wal = pending .. "-wal"
+    local pending_tmp = pending .. ".tmp"
+    os.remove(pending_tmp)
+    os.remove(pending_wal)
+
+    local ok_copy, copy_err = RestoreEngine.copyFileChunked(staged_db, pending_tmp)
+    if not ok_copy then
+        os.remove(pending_tmp)
+        return false, copy_err
+    end
+    os.remove(pending)
+    if not os.rename(pending_tmp, pending) then
+        local ok_fb, fb_err = RestoreEngine.copyFileChunked(pending_tmp, pending)
+        os.remove(pending_tmp)
+        if not ok_fb then return false, fb_err end
+    end
+
+    if carry_wal then
+        local ok_wal, wal_err = RestoreEngine.copyFileChunked(staged_wal, pending_wal)
+        if not ok_wal then
+            os.remove(pending)
+            os.remove(pending_wal)
+            return false, wal_err
+        end
+    end
+
+    return true
+end
+
+--- Installs databases staged by restoreSqliteDatabase. Must run at startup, before
+-- any plugin opens them (main.lua calls this when the plugin module is loaded).
+-- Removes the live database's -wal/-shm/-journal first so a stale log is never
+-- replayed into the restored file.
+-- @param settings_dir string|nil: defaults to <data_dir>/settings
+-- @return table: names of the databases that were installed
+function RestoreEngine.applyPendingDatabases(settings_dir)
+    local applied = {}
+    if not lfs or not lfs.attributes then return applied end
+    settings_dir = settings_dir or (getDataDir() .. "/settings")
+    for _, db_name in ipairs(Constants.HISTORY_DATABASES) do
+        local live = settings_dir .. "/" .. db_name
+        local pending = live .. Constants.PENDING_DB_SUFFIX
+        local pending_wal = pending .. "-wal"
+        os.remove(pending .. ".tmp")
+        if lfs.attributes(pending, "mode") == "file" then
+            os.remove(live .. "-wal")
+            os.remove(live .. "-shm")
+            os.remove(live .. "-journal")
+            local installed = os.rename(pending, live)
+            if not installed then
+                os.remove(live)
+                installed = os.rename(pending, live)
+                if not installed then
+                    installed = RestoreEngine.copyFileChunked(pending, live)
+                    if installed then os.remove(pending) end
+                end
+            end
+            if installed and lfs.attributes(pending_wal, "mode") == "file" then
+                if not os.rename(pending_wal, live .. "-wal") then
+                    RestoreEngine.copyFileChunked(pending_wal, live .. "-wal")
+                    os.remove(pending_wal)
+                end
+            end
+            if installed then
+                table.insert(applied, db_name)
+                logger.info("Restore: Installed pending database", db_name)
+            else
+                logger.warn("Restore: Could not install pending database", db_name)
+            end
+        else
+            -- A WAL without its database must never be installed
+            os.remove(pending_wal)
+        end
+    end
+
+    -- KOReader loads plugin main.lua files sorted by path, so this normally runs before
+    -- vocabbuilder's db.lua, which opens and migrates its database at require time.
+    -- If the order ever differs, vocabbuilder has already opened, migrated and CLOSED
+    -- the old file (it uses one connection per call), so the swap above was still safe;
+    -- re-run its schema setup so the restored database is migrated before first use.
+    for _, db_name in ipairs(applied) do
+        if db_name == "vocabulary_builder.sqlite3" then
+            for _, mod in pairs(package.loaded) do
+                if type(mod) == "table" and type(rawget(mod, "path")) == "string"
+                   and mod.path:match("vocabulary_builder%.sqlite3$")
+                   and type(rawget(mod, "createDB")) == "function" then
+                    local ok_mig, mig_err = pcall(mod.createDB, mod)
+                    if not ok_mig then
+                        logger.warn("Restore: vocabulary database migration failed:", tostring(mig_err))
+                    end
+                    break
+                end
+            end
+        end
+    end
+    return applied
+end
+
+--- Returns true if a restored database is waiting for the next start to be installed.
+function RestoreEngine.hasPendingDatabases(settings_dir)
+    if not lfs or not lfs.attributes then return false end
+    settings_dir = settings_dir or (getDataDir() .. "/settings")
+    for _, db_name in ipairs(Constants.HISTORY_DATABASES) do
+        if lfs.attributes(settings_dir .. "/" .. db_name .. Constants.PENDING_DB_SUFFIX, "mode") == "file" then
+            return true
+        end
+    end
+    return false
 end
 
 --- Recursively copies all files from src_dir to dest_dir.
@@ -114,7 +321,11 @@ end
 
 --- Creates an automated safety rollback snapshot of current settings and patches
 -- before any restore operation is executed.
-function RestoreEngine.createRollbackSnapshot()
+-- @param opts table|nil: { include_history = boolean } also captures history.lua and
+--   consistent snapshots of the statistics/vocabulary databases, so a bad
+--   history restore can be undone.
+function RestoreEngine.createRollbackSnapshot(opts)
+    opts = opts or {}
     local data_dir = getDataDir()
     local backup_dir = Retention.getDefaultBackupDir()
     if util and util.makePath then
@@ -156,18 +367,45 @@ function RestoreEngine.createRollbackSnapshot()
         end
     end
 
-    -- 3. Add rollback manifest
+    local rollback_components = {
+        [Constants.COMPONENTS.SETTINGS] = true,
+        [Constants.COMPONENTS.PATCHES] = true,
+    }
+
+    -- 3. Optionally capture reading history and databases
+    local snapshot_dir = getDataDir() .. "/cache/backup_rollback_db"
+    if opts.include_history then
+        rollback_components[Constants.COMPONENTS.HISTORY] = true
+        local hist_file = data_dir .. "/history.lua"
+        if lfs.attributes(hist_file, "mode") == "file" then
+            writer:addDisk("history/history.lua", hist_file)
+        end
+        RestoreEngine.removeDir(snapshot_dir)
+        if util and util.makePath then util.makePath(snapshot_dir) end
+        for _, db_name in ipairs(Constants.HISTORY_DATABASES) do
+            local db_path = data_dir .. "/settings/" .. db_name
+            if lfs.attributes(db_path, "mode") == "file" then
+                local snap = snapshot_dir .. "/" .. db_name
+                local ok_snap, snap_err = ArchiverMgr.snapshotSqliteDatabase(db_path, snap)
+                if ok_snap then
+                    writer:addDisk("settings/" .. db_name, snap)
+                else
+                    logger.warn("Restore: Rollback snapshot skipped database", db_name, ":", tostring(snap_err))
+                end
+            end
+        end
+    end
+
+    -- 4. Add rollback manifest
     local manifest = Manifest.create{
         backup_name = "Pre-Restore Rollback Snapshot",
         backup_type = "rollback",
         description = "Automatic safety rollback captured prior to applying backup",
-        components = {
-            [Constants.COMPONENTS.SETTINGS] = true,
-            [Constants.COMPONENTS.PATCHES] = true,
-        },
+        components = rollback_components,
     }
     writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
     writer:close()
+    RestoreEngine.removeDir(snapshot_dir)
 
     return true, rollback_zip
 end
@@ -306,10 +544,12 @@ function RestoreEngine.executeRestore(archive_path, options)
             return false, "canceled"
         end
         if options.on_phase then options.on_phase(_("Creating safety rollback snapshot...")) end
-        local ok_roll, roll_err = RestoreEngine.createRollbackSnapshot()
+        local ok_roll, roll_err = RestoreEngine.createRollbackSnapshot({
+            include_history = selected_components[Constants.COMPONENTS.HISTORY] and true or false,
+        })
         if not ok_roll then
             -- Non-fatal warning, but log it
-            print("Warning: Failed to create pre-restore rollback snapshot:", roll_err)
+            logger.warn("Restore: Failed to create pre-restore rollback snapshot:", roll_err)
         end
     end
 
@@ -344,6 +584,8 @@ function RestoreEngine.executeRestore(archive_path, options)
     if options.on_phase then options.on_phase(_("Applying settings and components...")) end
 
     local stripped_keys = {}
+    local pending_databases = {}
+    local failed_databases = {}
     local reset_paths = {}
 
     -- 4. Process settings (settings.reader.lua) if selected
@@ -394,14 +636,13 @@ function RestoreEngine.executeRestore(archive_path, options)
             end
         end
 
-        -- Process plugin-specific settings directory (excluding stats databases if HISTORY not selected)
+        -- Process plugin-specific settings directory (excluding stats databases and bookinfo cache)
         local staged_settings_dir = staging_dir .. "/settings"
         if lfs.attributes(staged_settings_dir, "mode") == "directory" then
             local exclude_fn = function(name)
-                if not selected_components[Constants.COMPONENTS.HISTORY] then
-                    if name:match("^statistics%.sqlite3") or name:match("^vocabulary_builder%.sqlite3") then
-                        return true
-                    end
+                -- Statistics and vocabulary databases are managed by the HISTORY component
+                if name:match("^statistics%.sqlite3") or name:match("^vocabulary_builder%.sqlite3") then
+                    return true
                 end
                 if name:match("^bookinfo_cache%.sqlite3") then
                     return true
@@ -604,7 +845,7 @@ function RestoreEngine.executeRestore(archive_path, options)
                 local ok_load, hist_tbl = pcall(dofile, staged_hist_path)
                 if ok_load and type(hist_tbl) == "table" then
                     for _, item in ipairs(hist_tbl) do
-                        if item.file then
+                        if type(item) == "table" and type(item.file) == "string" then
                             for _, map in ipairs(mappings) do
                                 if item.file:sub(1, #map.origin) == map.origin and
                                    (item.file:sub(#map.origin + 1, #map.origin + 1) == "/" or
@@ -623,7 +864,7 @@ function RestoreEngine.executeRestore(archive_path, options)
                         if ok_dump and dump then
                             serialized = "return " .. dump(hist_tbl)
                         else
-                            serialized = "return " .. Sanitizer.dumpSettings(hist_tbl)
+                            serialized = Sanitizer.dumpSettings(hist_tbl)
                         end
                         local hf = io.open(data_dir .. "/history.lua", "wb")
                         if hf then
@@ -635,16 +876,7 @@ function RestoreEngine.executeRestore(archive_path, options)
             end
 
             if not path_translated then
-                local sf = io.open(staged_hist_path, "rb")
-                if sf then
-                    local content = sf:read("*all")
-                    sf:close()
-                    local df = io.open(data_dir .. "/history.lua", "wb")
-                    if df then
-                        df:write(content)
-                        df:close()
-                    end
-                end
+                RestoreEngine.copyFileChunked(staged_hist_path, data_dir .. "/history.lua")
             end
 
             if package.loaded["readhistory"] and type(package.loaded["readhistory"]._read) == "function" then
@@ -661,22 +893,20 @@ function RestoreEngine.executeRestore(archive_path, options)
             RestoreEngine.copyDir(staged_history, data_dir .. "/history", exclude_hist_lua)
         end
 
-        -- Restore modern KOReader statistics and vocabulary databases to settings/
+        -- Stage KOReader statistics and vocabulary databases; they are installed on the
+        -- next start (see applyPendingDatabases). Only the known HISTORY databases are
+        -- considered, so e.g. bookinfo_cache.sqlite3 in a legacy archive is ignored.
         local staged_settings_dir = staging_dir .. "/settings"
         if lfs.attributes(staged_settings_dir, "mode") == "directory" then
             local target_settings_dir = data_dir .. "/settings"
-            if util and util.makePath then util.makePath(target_settings_dir) end
-            for item in lfs.dir(staged_settings_dir) do
-                if item:match("^statistics%.sqlite3") or item:match("^vocabulary_builder%.sqlite3") then
-                    local sf = io.open(staged_settings_dir .. "/" .. item, "rb")
-                    if sf then
-                        local content = sf:read("*all")
-                        sf:close()
-                        local df = io.open(target_settings_dir .. "/" .. item, "wb")
-                        if df then
-                            df:write(content)
-                            df:close()
-                        end
+            for _, db_name in ipairs(Constants.HISTORY_DATABASES) do
+                if lfs.attributes(staged_settings_dir .. "/" .. db_name, "mode") == "file" then
+                    local ok_db, db_err = RestoreEngine.restoreSqliteDatabase(staged_settings_dir, target_settings_dir, db_name)
+                    if ok_db then
+                        table.insert(pending_databases, db_name)
+                    else
+                        logger.warn("Restore: Failed to safely restore SQLite database", db_name, ":", tostring(db_err))
+                        table.insert(failed_databases, db_name)
                     end
                 end
             end
@@ -757,6 +987,8 @@ function RestoreEngine.executeRestore(archive_path, options)
         reset_paths = reset_paths,
         books_restored = books_restored,
         books_skipped = books_skipped,
+        pending_databases = pending_databases,
+        failed_databases = failed_databases,
     }
 end
 

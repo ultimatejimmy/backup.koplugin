@@ -5,6 +5,26 @@ local Manifest = require("backup_manifest")
 local Constants = require("backup_constants")
 local Sanitizer = require("backup_sanitizer")
 
+local function readFile(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local s = f:read("*all")
+    f:close()
+    return s
+end
+
+local function writeFile(path, content)
+    local f = assert(io.open(path, "wb"))
+    f:write(content)
+    f:close()
+end
+
+local function lfs_mode(path)
+    local ok, lfs = pcall(require, "libs/libkoreader-lfs")
+    if not ok then lfs = require("lfs") end
+    return lfs.attributes(path, "mode")
+end
+
 describe("backup_restore", function()
     local test_base = "/tmp/test_backup_restore_env"
     local data_dir = test_base .. "/data"
@@ -129,8 +149,10 @@ describe("backup_restore", function()
             local archive_path = backup_dir .. "/history_test_backup.tar"
             local writer = ArchiverMgr.createWriter(archive_path, "tar")
 
+            local sqlite_header = "SQLite format 3\0"
+            local valid_stats_payload = sqlite_header .. "restored_statistics_content_body"
             writer:addMemory("settings/settings.reader.lua", "return { test = 123 }")
-            writer:addMemory("settings/statistics.sqlite3", "restored_statistics_content")
+            writer:addMemory("settings/statistics.sqlite3", valid_stats_payload)
             local manifest = Manifest.create{
                 backup_name = "Stats Test Backup",
                 components = {
@@ -141,13 +163,21 @@ describe("backup_restore", function()
             writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
             writer:close()
 
-            -- Write existing local statistics file
+            -- Write existing local statistics file and stale wal/shm files
             local local_stat_file = data_dir .. "/settings/statistics.sqlite3"
+            local local_wal_file = data_dir .. "/settings/statistics.sqlite3-wal"
+            local local_shm_file = data_dir .. "/settings/statistics.sqlite3-shm"
             local f = io.open(local_stat_file, "wb")
             f:write("original_local_statistics")
             f:close()
+            local f_wal = io.open(local_wal_file, "wb")
+            f_wal:write("stale_wal_data")
+            f_wal:close()
+            local f_shm = io.open(local_shm_file, "wb")
+            f_shm:write("stale_shm_data")
+            f_shm:close()
 
-            -- 1. Restore with SETTINGS=true, HISTORY=false: local stats MUST NOT be overwritten
+            -- 1. Restore with SETTINGS=true, HISTORY=false: local stats MUST NOT be overwritten, wal/shm preserved
             local ok1 = RestoreEngine.executeRestore(archive_path, {
                 mode = Sanitizer.MODE_RAW,
                 selected_components = {
@@ -160,9 +190,13 @@ describe("backup_restore", function()
             local content1 = rf1:read("*all")
             rf1:close()
             assert.are.equal("original_local_statistics", content1)
+            local chk_wal1 = io.open(local_wal_file, "rb")
+            assert.is_not_nil(chk_wal1)
+            chk_wal1:close()
 
-            -- 2. Restore with HISTORY=true: local stats MUST be restored
-            local ok2 = RestoreEngine.executeRestore(archive_path, {
+            -- 2. Restore with HISTORY=true: the database is STAGED as .pending; the live
+            -- database and its wal/shm (possibly held open by KOReader) are untouched
+            local ok2, _, details2 = RestoreEngine.executeRestore(archive_path, {
                 mode = Sanitizer.MODE_RAW,
                 selected_components = {
                     [Constants.COMPONENTS.SETTINGS] = false,
@@ -170,10 +204,241 @@ describe("backup_restore", function()
                 },
             })
             assert.is_true(ok2)
-            local rf2 = io.open(local_stat_file, "rb")
-            local content2 = rf2:read("*all")
-            rf2:close()
-            assert.are.equal("restored_statistics_content", content2)
+            assert.are.same({ "statistics.sqlite3" }, details2.pending_databases)
+            assert.is_true(RestoreEngine.hasPendingDatabases())
+            assert.are.equal("original_local_statistics", readFile(local_stat_file))
+            assert.are.equal("stale_wal_data", readFile(local_wal_file))
+            assert.are.equal(valid_stats_payload, readFile(local_stat_file .. ".pending"))
+
+            -- 3. On next start the pending database is installed and stale wal/shm PURGED
+            local applied = RestoreEngine.applyPendingDatabases()
+            assert.are.same({ "statistics.sqlite3" }, applied)
+            assert.are.equal(valid_stats_payload, readFile(local_stat_file))
+            assert.is_nil(readFile(local_wal_file))
+            assert.is_nil(readFile(local_shm_file))
+            assert.is_nil(readFile(local_stat_file .. ".pending"))
+            assert.is_false(RestoreEngine.hasPendingDatabases())
+
+            -- Applying again is a no-op
+            assert.are.same({}, RestoreEngine.applyPendingDatabases())
+        end)
+
+        it("only restores allow-listed history databases, never other sqlite files", function()
+            local archive_path = backup_dir .. "/legacy_dbs_backup.tar"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+            writer:addMemory("settings/bookinfo_cache.sqlite3", "SQLite format 3\0archive_cache")
+            writer:addMemory("settings/other_plugin.sqlite3", "SQLite format 3\0other")
+            writer:addMemory("settings/vocabulary_builder.sqlite3", "SQLite format 3\0vocab")
+            writer:close() -- no manifest: legacy archive, all components assumed
+
+            local cache_file = data_dir .. "/settings/bookinfo_cache.sqlite3"
+            writeFile(cache_file, "local_live_cache")
+            writeFile(cache_file .. "-wal", "live_cache_wal")
+
+            local ok, _, details = RestoreEngine.executeRestore(archive_path, {
+                mode = Sanitizer.MODE_RAW,
+                selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+            })
+            assert.is_true(ok)
+            assert.are.same({ "vocabulary_builder.sqlite3" }, details.pending_databases)
+            assert.are.equal("local_live_cache", readFile(cache_file))
+            assert.are.equal("live_cache_wal", readFile(cache_file .. "-wal"))
+            assert.is_nil(readFile(cache_file .. ".pending"))
+            assert.is_nil(readFile(data_dir .. "/settings/other_plugin.sqlite3"))
+            assert.is_nil(readFile(data_dir .. "/settings/other_plugin.sqlite3.pending"))
+        end)
+
+        it("never copies a staged -wal next to the live database during restore", function()
+            local archive_path = backup_dir .. "/wal_backup.tar"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+            writer:addMemory("settings/statistics.sqlite3", "SQLite format 3\0db_body")
+            writer:addMemory("settings/statistics.sqlite3-wal", "wal_frames_from_source")
+            writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(Manifest.create{
+                backup_name = "WAL Backup",
+                components = { [Constants.COMPONENTS.HISTORY] = true },
+            }))
+            writer:close()
+
+            local live = data_dir .. "/settings/statistics.sqlite3"
+            writeFile(live, "SQLite format 3\0live")
+            writeFile(live .. "-wal", "live_wal_in_use")
+
+            local ok = RestoreEngine.executeRestore(archive_path, {
+                mode = Sanitizer.MODE_RAW,
+                selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+            })
+            assert.is_true(ok)
+            -- live WAL belongs to the open connection and is left alone until restart
+            assert.are.equal("live_wal_in_use", readFile(live .. "-wal"))
+
+            -- Without an SQLite library the source WAL travels with its database and is
+            -- installed together with it at startup, replacing the stale live WAL
+            RestoreEngine.applyPendingDatabases()
+            assert.are.equal("SQLite format 3\0db_body", readFile(live))
+            assert.are.equal("wal_frames_from_source", readFile(live .. "-wal"))
+            assert.is_nil(readFile(live .. ".pending-wal"))
+        end)
+
+        it("re-runs vocabbuilder schema setup if its db module loaded before the swap", function()
+            local live = data_dir .. "/settings/vocabulary_builder.sqlite3"
+            writeFile(live .. ".pending", "SQLite format 3\0restored_vocab")
+            local calls, seen_content = 0, nil
+            package.loaded["db"] = {
+                path = live,
+                createDB = function(self)
+                    calls = calls + 1
+                    seen_content = readFile(self.path)
+                end,
+            }
+            local applied = RestoreEngine.applyPendingDatabases()
+            package.loaded["db"] = nil
+            assert.are.same({ "vocabulary_builder.sqlite3" }, applied)
+            assert.are.equal(1, calls)
+            -- migration ran against the restored file, not the old one
+            assert.are.equal("SQLite format 3\0restored_vocab", seen_content)
+        end)
+
+        it("does not touch vocabbuilder when only statistics was installed", function()
+            local live = data_dir .. "/settings/statistics.sqlite3"
+            writeFile(live .. ".pending", "SQLite format 3\0stats")
+            local calls = 0
+            package.loaded["db"] = {
+                path = data_dir .. "/settings/vocabulary_builder.sqlite3",
+                createDB = function() calls = calls + 1 end,
+            }
+            RestoreEngine.applyPendingDatabases()
+            package.loaded["db"] = nil
+            assert.are.equal(0, calls)
+        end)
+
+        it("discards an orphaned pending WAL without a pending database", function()
+            local live = data_dir .. "/settings/statistics.sqlite3"
+            writeFile(live, "SQLite format 3\0live")
+            writeFile(live .. "-wal", "live_wal")
+            writeFile(live .. ".pending-wal", "orphan")
+            assert.are.same({}, RestoreEngine.applyPendingDatabases())
+            assert.is_nil(readFile(live .. ".pending-wal"))
+            assert.are.equal("live_wal", readFile(live .. "-wal"))
+        end)
+
+        describe("with an SQLite library", function()
+            local orig_sq3
+            local checkpoint_row, quick_check_result, exec_log
+
+            before_each(function()
+                orig_sq3 = package.loaded["ljsqlite3"]
+                checkpoint_row = { { 0 }, { 3 }, { 3 } }
+                quick_check_result = "ok"
+                exec_log = {}
+                package.loaded["ljsqlite3"] = {
+                    open = function(path)
+                        return {
+                            exec = function(_, sql)
+                                table.insert(exec_log, sql)
+                                if sql:match("wal_checkpoint") then return checkpoint_row end
+                                local dest = sql:match("^VACUUM INTO '(.*)';$")
+                                if dest then
+                                    local body = readFile(path)
+                                    writeFile(dest, body .. "+snapshot")
+                                end
+                            end,
+                            rowexec = function() return quick_check_result end,
+                            close = function() end,
+                        }
+                    end,
+                }
+            end)
+
+            after_each(function()
+                package.loaded["ljsqlite3"] = orig_sq3
+            end)
+
+            local function makeWalArchive(name)
+                local archive_path = backup_dir .. "/" .. name
+                local writer = ArchiverMgr.createWriter(archive_path, "tar")
+                writer:addMemory("settings/statistics.sqlite3", "SQLite format 3\0db_body")
+                writer:addMemory("settings/statistics.sqlite3-wal", "wal_frames")
+                writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(Manifest.create{
+                    backup_name = name,
+                    components = { [Constants.COMPONENTS.HISTORY] = true },
+                }))
+                writer:close()
+                return archive_path
+            end
+
+            it("checkpoints the staged WAL and stages only the merged database", function()
+                local archive_path = makeWalArchive("merged.tar")
+                local live = data_dir .. "/settings/statistics.sqlite3"
+                local ok, _, details = RestoreEngine.executeRestore(archive_path, {
+                    mode = Sanitizer.MODE_RAW,
+                    selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+                })
+                assert.is_true(ok)
+                assert.are.same({ "statistics.sqlite3" }, details.pending_databases)
+                local saw_truncate = false
+                for _, sql in ipairs(exec_log) do
+                    if sql:match("wal_checkpoint%(TRUNCATE%)") then saw_truncate = true end
+                end
+                assert.is_true(saw_truncate)
+                assert.is_not_nil(readFile(live .. ".pending"))
+                assert.is_nil(readFile(live .. ".pending-wal"))
+            end)
+
+            it("aborts the database restore when the WAL checkpoint is incomplete", function()
+                checkpoint_row = { { 1 }, { 5 }, { 2 } }
+                local archive_path = makeWalArchive("busy.tar")
+                local live = data_dir .. "/settings/statistics.sqlite3"
+                writeFile(live, "SQLite format 3\0good_live")
+                local ok, _, details = RestoreEngine.executeRestore(archive_path, {
+                    mode = Sanitizer.MODE_RAW,
+                    selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+                })
+                assert.is_true(ok)
+                assert.are.same({}, details.pending_databases)
+                assert.are.same({ "statistics.sqlite3" }, details.failed_databases)
+                assert.is_nil(readFile(live .. ".pending"))
+                assert.are.equal("SQLite format 3\0good_live", readFile(live))
+            end)
+
+            it("rejects a database that fails quick_check", function()
+                quick_check_result = "*** in database main *** Page 3 is never used"
+                local ok, msg = RestoreEngine.restoreSqliteDatabase(
+                    (function()
+                        local d = test_base .. "/qc_stage"
+                        os.execute("mkdir -p \"" .. d .. "\"")
+                        writeFile(d .. "/statistics.sqlite3", "SQLite format 3\0bad")
+                        return d
+                    end)(), data_dir .. "/settings", "statistics.sqlite3")
+                assert.is_false(ok)
+                assert.is_truthy(tostring(msg):find("quick_check"))
+                assert.is_nil(readFile(data_dir .. "/settings/statistics.sqlite3.pending"))
+            end)
+
+            it("includes consistent database snapshots in the rollback when history is restored", function()
+                writeFile(data_dir .. "/settings/statistics.sqlite3", "SQLite format 3\0live_stats")
+                writeFile(data_dir .. "/history.lua", "return {}")
+                local ok_roll, roll_path = RestoreEngine.createRollbackSnapshot({ include_history = true })
+                assert.is_true(ok_roll)
+                if not lfs_mode(roll_path) then roll_path = roll_path:gsub("%.zip$", ".tar") end
+                local manifest = ArchiverMgr.readManifest(roll_path)
+                assert.is_true(manifest.components[Constants.COMPONENTS.HISTORY])
+
+                local stage = test_base .. "/rollback_check"
+                assert.is_true(ArchiverMgr.extractArchive(roll_path, stage))
+                assert.are.equal("SQLite format 3\0live_stats+snapshot", readFile(stage .. "/settings/statistics.sqlite3"))
+                assert.are.equal("return {}", readFile(stage .. "/history/history.lua"))
+                -- temporary snapshot directory is cleaned up
+                assert.is_nil(lfs_mode(data_dir .. "/cache/backup_rollback_db"))
+            end)
+
+            it("omits history from the rollback when history is not being restored", function()
+                writeFile(data_dir .. "/settings/statistics.sqlite3", "SQLite format 3\0live_stats")
+                local ok_roll, roll_path = RestoreEngine.createRollbackSnapshot()
+                assert.is_true(ok_roll)
+                if not lfs_mode(roll_path) then roll_path = roll_path:gsub("%.zip$", ".tar") end
+                local manifest = ArchiverMgr.readManifest(roll_path)
+                assert.is_falsy(manifest.components[Constants.COMPONENTS.HISTORY])
+            end)
         end)
 
         it("never overwrites local bookinfo_cache.sqlite3 during restore", function()
@@ -207,6 +472,72 @@ describe("backup_restore", function()
             local content = rf:read("*all")
             rf:close()
             assert.are.equal("local_live_cache", content)
+        end)
+
+        it("skips restoring corrupted or invalid sqlite databases gracefully", function()
+            local archive_path = backup_dir .. "/corrupt_db_backup.tar"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+
+            -- Corrupt payload (not starting with SQLite header)
+            writer:addMemory("settings/statistics.sqlite3", "NOT_A_VALID_SQLITE_DATABASE_HEADER")
+            local manifest = Manifest.create{
+                backup_name = "Corrupt DB Backup",
+                components = { [Constants.COMPONENTS.HISTORY] = true },
+            }
+            writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
+            writer:close()
+
+            local local_stat_file = data_dir .. "/settings/statistics.sqlite3"
+            local f = io.open(local_stat_file, "wb")
+            f:write("SQLite format 3\0good_local_database")
+            f:close()
+
+            local ok = RestoreEngine.executeRestore(archive_path, {
+                mode = Sanitizer.MODE_RAW,
+                selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+            })
+            assert.is_true(ok)
+
+            -- Local valid database was NOT overwritten by corrupt archive file
+            local rf = io.open(local_stat_file, "rb")
+            local content = rf:read("*all")
+            rf:close()
+            assert.are.equal("SQLite format 3\0good_local_database", content)
+        end)
+
+        it("handles malformed history entries and translates valid paths without duplicate return statements", function()
+            local archive_path = backup_dir .. "/hist_path_backup.tar"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+
+            local history_content = "return {\n" ..
+                "  \"not_a_table_entry\",\n" ..
+                "  { file = \"/mnt/onboard/old_books/test.epub\", time = 100 },\n" ..
+                "  { not_file = 123 },\n" ..
+                "}\n"
+
+            writer:addMemory("history/history.lua", history_content)
+            local manifest = Manifest.create{
+                backup_name = "History Translation Backup",
+                components = { [Constants.COMPONENTS.HISTORY] = true },
+                books_dir = "/mnt/onboard/old_books",
+            }
+            manifest.device.model = "Kobo Clara Colour"
+            writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
+            writer:close()
+
+            local ok = RestoreEngine.executeRestore(archive_path, {
+                mode = Sanitizer.MODE_SANITIZED,
+                books_dir = "/mnt/onboard/new_books",
+                selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+            })
+            assert.is_true(ok)
+
+            local hist_file = data_dir .. "/history.lua"
+            local ok_load, loaded_hist = pcall(dofile, hist_file)
+            assert.is_true(ok_load)
+            assert.is_table(loaded_hist)
+            -- Verify path was properly translated to target books dir
+            assert.are.equal("/mnt/onboard/new_books/test.epub", loaded_hist[2].file)
         end)
 
         it("restores docsettings/sidecars to target books_dir when DOCSETTINGS is selected", function()

@@ -453,6 +453,11 @@ end
 
 local _tokens_cache = nil
 
+--- Clears the in-memory OAuth token cache; tokens reload lazily from disk on next access.
+function OAuth.clearMemoryCache()
+    _tokens_cache = nil
+end
+
 local function loadAllTokens()
     if _tokens_cache then return _tokens_cache end
     local path = getTokensFilePath()

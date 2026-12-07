@@ -33,6 +33,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Localization = require("localization_backup")
 local _ = Localization:getHelper()
+local BackupConductor = require("backup_conductor")
 local ok_log, logger = pcall(require, "logger")
 if not ok_log or type(logger) ~= "table" then
     logger = {
@@ -75,6 +76,9 @@ local function getLfs()
 end
 
 local _asset_path_cache = {}
+function BackupFolderPicker._clearAssetCache()
+    _asset_path_cache = {}
+end
 local function getAssetPath(filename)
     if _asset_path_cache[filename] then
         return _asset_path_cache[filename]
@@ -497,6 +501,7 @@ function BackupFolderPicker.show(options)
             local ov = overlay
             overlay = nil
             ov.onClose = nil
+            BackupConductor.untrackWidget(ov)
             UIManager:close(ov, "ui")
         end
         if on_cancel then
@@ -510,6 +515,7 @@ function BackupFolderPicker.show(options)
             local ov = overlay
             overlay = nil
             ov.onClose = nil
+            BackupConductor.untrackWidget(ov)
             UIManager:close(ov, "ui")
         end
         if on_confirm then
@@ -618,6 +624,7 @@ function BackupFolderPicker.show(options)
                 local ov = overlay
                 overlay = nil
                 ov.onClose = nil
+                BackupConductor.untrackWidget(ov)
                 UIManager:close(ov, "ui")
             end
 
@@ -1412,6 +1419,7 @@ function BackupFolderPicker.show(options)
             end
 
             UIManager:show(overlay, "ui")
+            BackupConductor.trackWidget(overlay)
         end)
         if not ok then
             logger.err("BackupFolderPicker refresh error: " .. tostring(err))

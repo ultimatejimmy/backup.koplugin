@@ -15,6 +15,7 @@ local Localization = require("localization_backup")
 local _ = Localization:getHelper()
 local Constants = require("backup_constants")
 local Sanitizer = require("backup_sanitizer")
+local BackupConductor = require("backup_conductor")
 
 local OAuth = require("backup_cloud_oauth")
 local WebDAV = require("backup_cloud_webdav")
@@ -35,6 +36,20 @@ local function getCredsFilePath()
 end
 
 local _creds_cache = nil
+
+--- Clears in-memory cloud credential, token, and folder ID caches.
+function Cloud.clearMemoryCaches()
+    _creds_cache = nil
+    if OAuth and type(OAuth.clearMemoryCache) == "function" then
+        pcall(OAuth.clearMemoryCache)
+    end
+    if GDrive and type(GDrive.clearFolderCache) == "function" then
+        pcall(GDrive.clearFolderCache)
+    end
+    if OneDrive and type(OneDrive.clearFolderCache) == "function" then
+        pcall(OneDrive.clearFolderCache)
+    end
+end
 
 --- Loads all stored non-OAuth credentials (WebDAV, FTP, SFTP).
 local function loadAllCredentials()
@@ -221,11 +236,32 @@ function Cloud.upload(local_path, opts, callback)
     creds.remote_dir = opts.remote_dir or s.cloud_remote_dir or Constants.CLOUD_DEFAULT_REMOTE_DIR
 
     driver.upload(local_path, creds, function(ok, res)
-        if ok and (s.cloud_prune_remote ~= false) and s.retention_limit and s.retention_limit > 0 then
-            -- Prune remote archives in the background to match retention limit
-            Cloud.pruneRemote(s.retention_limit, function() end)
-        end
+        local should_prune = ok and (s.cloud_prune_remote ~= false) and s.retention_limit and s.retention_limit > 0
+        local retention_limit = s.retention_limit
         if callback then callback(ok, res) end
+        if should_prune then
+            -- Prune remote archives in the background after releasing the upload slot
+            BackupConductor.resetBgPruneCancel()
+            BackupConductor.requestSlot({
+                task = "cloud_prune_remote",
+                priority = "interactive_bg",
+                dedupe_key = "backup:cloud_prune",
+                subprocess = (provider == Constants.CLOUD_PROVIDERS.SFTP),
+                lease_s = 120,
+                cancel = function()
+                    BackupConductor.cancelBgPrune()
+                end,
+                run = function(done)
+                    if BackupConductor.isBgPruneCanceled() then
+                        done()
+                        return
+                    end
+                    Cloud.pruneRemote(retention_limit, function()
+                        done()
+                    end)
+                end,
+            })
+        end
     end)
 end
 
@@ -349,7 +385,7 @@ function Cloud.pruneRemote(limit, callback)
 
         local count = 0
         local function deleteNext(idx)
-            if idx > #to_delete then
+            if idx > #to_delete or BackupConductor.isBgPruneCanceled() then
                 if callback then callback(true, count) end
                 return
             end

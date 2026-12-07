@@ -106,6 +106,12 @@ function Beam.getLogger() return BeamLog end
 -- --------------------------------------------------------------------------
 local _xor_table = nil
 local _cached_xor_fn = nil
+
+--- Clears cached fallback XOR lookup tables on memory reclaim.
+function Beam.clearMemoryCaches()
+    _xor_table = nil
+    _cached_xor_fn = nil
+end
 local function get_xor_fn()
     if _cached_xor_fn then return _cached_xor_fn end
     if ok_bit and bit_mod and bit_mod.bxor then
