@@ -383,6 +383,17 @@ local function getPluginSettings()
     if _settings_cache.custom_books_dirs == nil and _settings_cache.custom_books_dir and _settings_cache.custom_books_dir ~= "" then
         _settings_cache.custom_books_dirs = { _settings_cache.custom_books_dir }
     end
+    -- Repair lists saved by versions that leaked string.gsub's match count (a
+    -- numeric 0) into the folder list; it crashed history restore (issue #22).
+    if type(_settings_cache.custom_books_dirs) == "table" then
+        local clean = ArchiverMgr.sanitizeDirList(_settings_cache.custom_books_dirs)
+        if #clean == 0 then
+            _settings_cache.custom_books_dirs = nil
+        else
+            _settings_cache.custom_books_dirs = clean
+            _settings_cache.custom_books_dir = clean[1]
+        end
+    end
     return _settings_cache
 end
 BackupUI.getPluginSettings = getPluginSettings

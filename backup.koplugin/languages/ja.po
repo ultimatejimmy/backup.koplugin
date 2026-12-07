@@ -5,1116 +5,1479 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+# en-hash: b47f23bfb339b405a0649d1be57b8f41
 msgid "\n\nRestored %d book files (%d skipped)."
 msgstr "\n\n%d 個の書籍ファイルを復元しました（%d 個スキップ）。"
 
+# en-hash: 70c51e7dd752a850c00f47e4b01c3f51
 msgid "\n\nSanitized %d hardware keys for device compatibility."
 msgstr "\n\nデバイス互換性のため %d 個のハードウェアキーを調整しました。"
 
+# en-hash: fe1fbcda8ba5fec0916c1f3900a722fb
 msgid "%d backups found in this folder"
 msgstr "このフォルダ内で %d 個のバックアップが見つかりました"
 
+# en-hash: 2ed6918e891e1ae6e39f871102dabe5b
 msgid "%d days ago"
 msgstr "%d日前"
 
+# en-hash: 56508e677862d0e47343c53005e417c6
 msgid "%d hours ago"
 msgstr "%d時間前"
 
+# en-hash: eb15c8258912980aa6eebaf6c597a474
 msgid "%s Account"
 msgstr "%s アカウント"
 
+# en-hash: 7b38b9877bc86f04028c230ce2efd977
 msgid "%s authentication error: %s"
 msgstr "%s の認証エラー: %s"
 
+# en-hash: 9e3ae2e0c077bd9bf189846af064e5f7
 msgid "%s authorization failed: %s"
 msgstr "%s の認可に失敗しました: %s"
 
+# en-hash: 603e471a4bbdaded67979a93938907f9
 msgid "%s authorization was denied."
 msgstr "%s の認可が拒否されました。"
 
+# en-hash: 9e8d0752d74b8980a095ecc6686a139a
 msgid "%s is not configured."
 msgstr "%s は設定されていません。"
 
+# en-hash: 015b489f212b32ce0657fa32ac66f01e
 msgid "%s is not configured. Please configure it in Settings."
 msgstr "%s は設定されていません。設定で構成してください。"
 
+# en-hash: 759479c667d9175ebee00c325b32394f
 msgid "(%d fld) ▸"
 msgstr "(%d フォルダ) ▸"
 
+# en-hash: 4bc56877a98a3b5f59735f579cf735a6
 msgid "+ New"
 msgstr "+ 新規"
 
+# en-hash: d28fdd75f93893891fb2d7e3b40683de
 msgid ".. (Parent Folder)"
 msgstr ".. (親フォルダ)"
 
+# en-hash: 9a41f2c39afb6eb1b86303f445a573b1
 msgid ".TAR.GZ (Compact compression)"
 msgstr ".TAR.GZ (高圧縮)"
 
+# en-hash: 716407a6f5f5cb15c3d727b48bc29f98
 msgid ".ZIP (Standard compatibility)"
 msgstr ".ZIP (標準互換)"
 
+# en-hash: 0d730df753ae6a369323fe6dc1641eb2
 msgid "1 Day"
 msgstr "1日"
 
+# en-hash: 21ff05570d361fe86c0060a77c3e509b
 msgid "1 Hour"
 msgstr "1時間"
 
+# en-hash: e3b481d5297f475abc283227bedbd9b9
 msgid "1 day"
 msgstr "1日"
 
+# en-hash: 72ab9d0304d3e84c6aa2dd15eda282f2
 msgid "1 hour"
 msgstr "1時間"
 
+# en-hash: d33d790d61ffbc685da62153a8676e0c
 msgid "1 hour ago"
 msgstr "1時間前"
 
+# en-hash: 8d938ca028bb750e304527e2a84ff548
 msgid "4 Hours"
 msgstr "4時間"
 
+# en-hash: adc66a0660acb82a5a959125d60c75e6
 msgid "4 hours"
 msgstr "4時間"
 
+# en-hash: 29597da70ef3d7d4826c6be85e7c529d
 msgid "Add Book Folder..."
 msgstr "ブックフォルダーを追加..."
 
+# en-hash: 3123d5f85a01fe49a619ad73c8a2d8ed
 msgid "All Books ▸"
 msgstr "すべての書籍 ▸"
 
+# en-hash: 6428fe96653fa1133cb7c60402cb9c7b
 msgid "All Library Books"
 msgstr "ライブラリのすべての書籍"
 
+# en-hash: 336f879eec1bf390db4fa65586734c78
 msgid "And enter this code:"
 msgstr "そして、このコードを入力してください:"
 
+# en-hash: 7dfc389b87be8aeefe153ee0073ae7e3
 msgid "Applying changes..."
 msgstr "変更を適用中..."
 
+# en-hash: 278867324eb81091bad23a312322cee1
 msgid "Applying settings and components..."
 msgstr "設定とコンポーネントを適用中..."
 
+# en-hash: 543c77bd94b3c809e60e636c97030ea0
 msgid "Archive Format & Retention"
 msgstr "アーカイブ形式と保持数"
 
+# en-hash: f200e2b8893f85a23cc8a00de3b6a84b
 msgid "Archive Format (.%s)"
 msgstr "アーカイブ形式 (.%s)"
 
+# en-hash: fcbaff9ec755238920363a1fff9402a5
 msgid "Archive: %s"
 msgstr "アーカイブ: %s"
 
+# en-hash: 88947145bdae3cf923f57d7411a798e9
 msgid "Archiving (%d/%d - %s)"
 msgstr "アーカイブ中 (%d/%d - %s)"
 
+# en-hash: 6eee210465fd5fe3081cbdc035faf4ea
 msgid "Are you sure you want to restore this backup?\n\nAn automatic safety rollback snapshot will be created before any files are updated."
 msgstr "このバックアップを復元してもよろしいですか？\n\nファイル更新前に自動で安全ロールバックスナップショットが作成されます。"
 
+# en-hash: a971b642f34e745c598847929834ea01
 msgid "Authentication failed. Please verify your username and password."
 msgstr "認証に失敗しました。ユーザー名とパスワードを確認してください。"
 
+# en-hash: 2ea05e21970520450768ac56d8f3216f
 msgid "Authorization code expired. Please try again."
 msgstr "認証コードの有効期限が切れました。もう一度お試しください。"
 
+# en-hash: f3d43b87673d9cb64d35a7b6353912fb
 msgid "Auto-Backup Components"
 msgstr "自動バックアップのコンポーネント"
 
+# en-hash: 0557fa923dcee4d0f86b1409f5c2167f
 msgid "Back"
 msgstr "戻る"
 
+# en-hash: bc0e2e2755cb8ab261980312b1cdd604
 msgid "Backup & Restore Settings"
 msgstr "バックアップと復元の設定"
 
+# en-hash: 6f548f415e65b242a7809d2b1ee031f5
 msgid "Backup Folder: %s"
 msgstr "バックアップフォルダ: %s"
 
+# en-hash: fb062769d9d546b0e921d27f871671b1
 msgid "Backup Name"
 msgstr "バックアップ名"
 
+# en-hash: 9a9852432e1a7055c64fef6ff8f6dd65
 msgid "Backup Now"
 msgstr "今すぐバックアップ"
 
+# en-hash: dfab58c0344afcf52b564cef6dca89a0
 msgid "Backup Reminder"
 msgstr "バックアップのリマインダー"
 
+# en-hash: 5e9f37fad626c515ba7b36e74c42e17d
 msgid "Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d"
 msgstr "バックアップを作成しました！\n\nファイル: %s\nサイズ: %s\n格納ファイル数: %d"
 
+# en-hash: dd33f6fa143463147da8f6a8c54108a6
 msgid "Backup created successfully!\n\nFile: %s\nSize: %s\nArchived files: %d\n\n(Cloud upload skipped: Wi-Fi offline)"
 msgstr "バックアップが正常に作成されました！\n\nファイル: %s\nサイズ: %s\nアーカイブされたファイル: %d\n\n(クラウドへのアップロードをスキップしました: Wi-Fiオフライン)"
 
+# en-hash: df35262c72a71cb296f0130fe9dc8652
 msgid "Backup creation canceled."
 msgstr "バックアップ作成はキャンセルされました。"
 
+# en-hash: fb044a20637bde2a9a102d3d088a88af
 msgid "Backup deleted from cloud."
 msgstr "バックアップがクラウドから削除されました。"
 
+# en-hash: 8c9b5c30039246df4e284265e575ce06
 msgid "Backup received successfully!\n\nFile: %s"
 msgstr "バックアップを受信しました！\n\nファイル: %s"
 
+# en-hash: ef1d32b672d567f597f765c6e9f48210
 msgid "Backup reminder snoozed for %s."
 msgstr "バックアップのリマインダーを %s スヌーズしました。"
 
+# en-hash: f0699014af9b966071d5d9021dd1a9f2
 msgid "Backup restored successfully!"
 msgstr "バックアップを正常に復元しました！"
 
+# en-hash: be013ad020ef73a484e27a60aa1717c6
 msgid "Backup uploaded to %s successfully!\n\nFile: %s"
 msgstr "バックアップが %s に正常にアップロードされました！\n\nファイル: %s"
 
+# en-hash: de8e8367246b437c6b06b7b257933d07
 msgid "Beam Relay Server"
 msgstr "Beam リレーサーバー"
 
+# en-hash: c14639d725272d9246cc2ad0ed69d4c1
 msgid "Beam Wireless Transfer"
 msgstr "Beam ワイヤレス転送"
 
+# en-hash: e6da1ea23eee05a70698d9baa4b735c2
 msgid "Beam code expired or not found. Please verify the 6-digit code on the sending device."
 msgstr "ビームコードの有効期限が切れているか、見つかりません。送信側端末の6桁コードをご確認ください。"
 
+# en-hash: 926d930cd63fdbd90213bdb92a32e1b5
 msgid "Beam code must be exactly %d digits."
 msgstr "ビームコードは正確に %d 桁である必要があります。"
 
+# en-hash: d4ac6f48928bec1ece1a351429b36f90
 msgid "Beam code ready!"
 msgstr "ビームコード準備完了！"
 
+# en-hash: 56be1acb3453ac897010a3aff4eeffb3
 msgid "Beam download canceled."
 msgstr "Beamのダウンロードがキャンセルされました。"
 
+# en-hash: d4f694ffc4d55b9a34dafcb0414eaccc
 msgid "Beam reception failed:\n%s"
 msgstr "Beam 受信失敗:\n%s"
 
+# en-hash: d255053e16dcc2a930e61c3193ae8004
 msgid "Beam send canceled."
 msgstr "Beamの送信がキャンセルされました。"
 
+# en-hash: a2dfd5b2b712024422f80f476f46e4fc
 msgid "Beam to Device"
 msgstr "端末へビーム送信"
 
+# en-hash: 2ec4c674b475eae9dde6bceff111e386
 msgid "Beam transfer canceled."
 msgstr "Beam 送信がキャンセルされました。"
 
+# en-hash: f6f68fae5f22dce049f4f4ab51ff8ee4
 msgid "Beam upload failed:\n%s"
 msgstr "Beam アップロード失敗:\n%s"
 
+# en-hash: d00af2482bc954a71806ad7aa8c7be31
 msgid "Book Files"
 msgstr "書籍ファイル"
 
+# en-hash: 1e5872197a1b0b63eb2dc36fa4b83a27
 msgid "Book Files Backup Scope"
 msgstr "書籍ファイルのバックアップ範囲"
 
+# en-hash: adcce9b2ccbfbf40c70076f075044520
 msgid "Book files payload is large (%s).\n\nCreating and transferring this archive may take several minutes.\n\nContinue?"
 msgstr "書籍ファイルのサイズが大きいです（%s）。\n\nアーカイブの作成と転送には数分かかる場合があります。\n\n続行しますか？"
 
+# en-hash: a71eb14f4ac46cebafbd6098c789bf6a
 msgid "Books Folder: %s"
 msgstr "書籍フォルダ: %s"
 
+# en-hash: 29e9c929456b1c6cb74923876840707a
 msgid "Books Folder: %s (+%d more)"
 msgstr "ブックフォルダー: %s (他 %d 件)"
 
+# en-hash: dd221263f507d0afb75318382497db4e
 msgid "Browse Cloud Backups (%s) ▸"
 msgstr "クラウドバックアップを参照 (%s) ▸"
 
+# en-hash: 12d72fb625ec7cee14aac12f2392eee1
 msgid "Browse Folder"
 msgstr "フォルダを参照"
 
+# en-hash: 09527087aa5ab733f99b05be7eb7d117
 msgid "Browser download link:\n\n%s"
 msgstr "ブラウザ用ダウンロードリンク:\n\n%s"
 
+# en-hash: 2963d703dca006f4b490c0a57b7ec4c3
 msgid "Browser: %s"
 msgstr "ブラウザ: %s"
 
+# en-hash: ea4788705e6873b424c65e91c2846b19
 msgid "Cancel"
 msgstr "キャンセル"
 
+# en-hash: ba9adecf9a948664724f010fe9ffd733
 msgid "Canceling..."
 msgstr "キャンセル中..."
 
+# en-hash: 34df780f0cf9e2d543d9fe64fbfdeee4
 msgid "Clean Slate (Remove unlisted plugins)"
 msgstr "クリーン復元 (一覧外のプラグインを削除)"
 
+# en-hash: e9740d4bd4658cebb65e36a67c56af05
 msgid "Clean Slate Restore (Remove unlisted plugins)"
 msgstr "クリーン復元 (リスト外のプラグインを削除)"
 
+# en-hash: e77fef0167598bb39846637ac3915f4e
 msgid "Clear All"
 msgstr "すべて解除"
 
+# en-hash: d3d2e617335f08df83599665eef8a418
 msgid "Close"
 msgstr "閉じる"
 
+# en-hash: 8fe91beff26c16918bfbd6a269890286
 msgid "Cloud Backups (%s)"
 msgstr "クラウドバックアップ (%s)"
 
+# en-hash: 00dcb4d55c41dd1c45477d7f94ce7639
 msgid "Cloud Backups (%s) ▸"
 msgstr "クラウドバックアップ (%s) ▸"
 
+# en-hash: be545e346f83b23f46415b456a32a258
 msgid "Cloud Storage (%s)"
 msgstr "クラウドストレージ (%s)"
 
+# en-hash: 4f1021ed4c7eca368a875ad306441315
 msgid "Cloud download canceled."
 msgstr "クラウドのダウンロードがキャンセルされました。"
 
+# en-hash: 5215066261b2a2bbd6c57e276eeae4ca
 msgid "Cloud storage is not configured.\nWould you like to configure a cloud provider now?"
 msgstr "クラウドストレージが設定されていません。\n今すぐプロバイダーを設定しますか？"
 
+# en-hash: 340178bde18e06cde46fbf21d6796158
 msgid "Cloud upload canceled."
 msgstr "クラウドのアップロードがキャンセルされました。"
 
+# en-hash: db7384445b95e43849b498648d94cd9d
 msgid "Cloud upload failed:\n%s"
 msgstr "クラウドへのアップロードに失敗しました:\n%s"
 
+# en-hash: e04433a9dbc7f8a04dfa1bad54d8e186
 msgid "Code expires in 15 minutes\nSingle-use end-to-end encrypted"
 msgstr "コードの有効期限は15分です\n端末間暗号化・一回限り有効"
 
+# en-hash: 8860a6c003ccf6287569e240aebe7c2f
 msgid "Components to Back Up ▸"
 msgstr "バックアップするコンポーネント ▸"
 
+# en-hash: 86aac18111beed926d7ba20edf59b7ce
 msgid "Components to Restore: %s ▸"
 msgstr "復元するコンポーネント: %s ▸"
 
+# en-hash: 8019b3bf9614191cdcd24f143bbaafa0
 msgid "Components: %s ▸"
 msgstr "コンポーネント: %s ▸"
 
+# en-hash: f1206f9fadc5ce41694f69129aecac26
 msgid "Configure"
 msgstr "設定"
 
+# en-hash: 66fe5475a73859a22a0ae5700bef42bc
 msgid "Configure %s..."
 msgstr "%s を設定..."
 
+# en-hash: 211bafda79e78cb41c9603b58bef5a55
 msgid "Connect %s"
 msgstr "%s に接続"
 
+# en-hash: c3f550ab4e1569992f931ccc143b2036
 msgid "Connect %s..."
 msgstr "%s に接続..."
 
+# en-hash: a0d751dcebdc3dfa81b875be960fb184
 msgid "Connected to %s successfully!"
 msgstr "%s への接続に成功しました！"
 
+# en-hash: 664792348a8cab8a8d9c9f4177e7faea
 msgid "Connected to Google Drive successfully!"
 msgstr "Google Drive に正常に接続しました！"
 
+# en-hash: 48f970cc4a238e5460dd9ff4e38f410b
 msgid "Connected to Microsoft OneDrive successfully!"
 msgstr "Microsoft OneDrive への接続に成功しました！"
 
+# en-hash: d504259ae483f0155508e59a58e0c16c
 msgid "Connected to server, but could not create folder: %s"
 msgstr "サーバーに接続しましたが、フォルダを作成できませんでした: %s"
 
+# en-hash: 1bef0388877dbf64dcd100acd4a793db
 msgid "Connecting and downloading backup archive..."
 msgstr "接続してバックアップをダウンロード中..."
 
+# en-hash: 1f84a8ea2266a66e6be5f03f9b78e800
 msgid "Connecting to Beam relay..."
 msgstr "Beam 中継サーバーへ接続中..."
 
+# en-hash: 8f15b432c7c45a04097e759983c1a1b2
 msgid "Connecting to cloud..."
 msgstr "クラウドに接続中..."
 
+# en-hash: 1be415f041c0d8f2e10093a7b4236694
 msgid "Connection failed"
 msgstr "接続に失敗しました"
 
+# en-hash: b988ae810021000e2f084f9c6bd4732e
 msgid "Connection successful!"
 msgstr "接続に成功しました！"
 
+# en-hash: 0743b27e61f40845e36144152bed8fa1
 msgid "Connection timed out"
 msgstr "接続がタイムアウトしました"
 
+# en-hash: d85dc02bbb8edecb01965d7dae37da15
 msgid "Contacting %s..."
 msgstr "%s に接続中..."
 
+# en-hash: a0bfb8e59e6c13fc8d990781f77694fe
 msgid "Continue"
 msgstr "続行"
 
+# en-hash: 4046ca4eac71fd660ff5daa4372066e7
 msgid "Corrupted filename in Beam payload."
 msgstr "Beamペイロードでファイル名が破損しています。"
 
+# en-hash: a71b94dc9954c63441159856938be723
 msgid "Corrupted or empty Beam payload."
 msgstr "Beam データが破損しているか空です。"
 
+# en-hash: 0db66570c53d9269ae9638b0a57c6dc2
 msgid "Could not connect to %s:%d: %s"
 msgstr "%s:%d に接続できませんでした: %s"
 
+# en-hash: 1be92af1318daefb4a1978cdc861f377
 msgid "Could not connect to WebDAV server (HTTP %s)."
 msgstr "WebDAVサーバーに接続できませんでした (HTTP %s)。"
 
+# en-hash: ca1d08b2cacead2c94c25bc389f8f936
 msgid "Could not create Google Drive folder '%s' (HTTP %s): %s"
 msgstr "Google Drive フォルダ '%s' を作成できませんでした (HTTP %s): %s"
 
+# en-hash: a876db050884bcd574a8862d0845eff0
 msgid "Could not create OneDrive folder '%s' (HTTP %s): %s"
 msgstr "OneDrive フォルダ '%s' を作成できませんでした (HTTP %s): %s"
 
+# en-hash: c17e50618f4af14444fec4b88f4df96d
 msgid "Could not read file: %s"
 msgstr "ファイルを読み込めませんでした: %s"
 
+# en-hash: 08b6fead147e0a1445cc63e6beb947d8
+msgid "Could not restore: %s (the backup copy is damaged)."
+msgstr "復元できませんでした: %s (バックアップコピーが破損しています)。"
+
+# en-hash: 8bfcc5c4e47d762b0b2137ec67644e3d
 msgid "Could not write file: %s"
 msgstr "ファイルに書き込めませんでした: %s"
 
+# en-hash: 686e697538050e4664636337cc3b834f
 msgid "Create"
 msgstr "作成"
 
+# en-hash: 9fbd7684e309a55750f504ddf2cffee1
 msgid "Create & Upload"
 msgstr "作成してアップロード"
 
+# en-hash: c14ce86aeadca087a22896b2a64a5c58
 msgid "Create Backup"
 msgstr "バックアップ作成"
 
+# en-hash: 96cb7ae49077c528192c2bba40c42c69
 msgid "Create subfolder in '%s':"
 msgstr "'%s' 内にサブフォルダを作成:"
 
+# en-hash: 3e60b1ef34760b5c3d3fa7387f255beb
 msgid "Create, manage, and restore modular KOReader backups with intelligent cross-device hardware sanitization and disaster recovery."
 msgstr "端末間の設定調整機能と災害復旧を備えた、KOReader のモジュール式バックアップ作成・管理・復元機能。"
 
+# en-hash: e6818edb27f4a7711ea452befaa5efd4
 msgid "Created '%s'"
 msgstr "'%s' を作成しました"
 
+# en-hash: 19e21238e20af336ede460df8cf776a6
 msgid "Creating Backup Archive"
 msgstr "バックアップアーカイブを作成中"
 
+# en-hash: 3ac3ffb090f61ce4998cfc21ce6d20e6
 msgid "Creating Scheduled Backup"
 msgstr "スケジュールされたバックアップを作成中"
 
+# en-hash: 744989ee31aa7ce02b0a1dbbcad2a3c1
 msgid "Creating safety rollback snapshot..."
 msgstr "安全なロールバック用スナップショットを作成しています..."
 
+# en-hash: 2592cacd648e112a4a88c05d0928c658
 msgid "Custom Limit..."
 msgstr "カスタム制限..."
 
+# en-hash: b9c28cd73fa0dd157c2e86a6af29d463
 msgid "Decrypting files..."
 msgstr "ファイルを復号化しています..."
 
+# en-hash: 59fa7b3a1726cf550f938af26599c91d
 msgid "Default home folder cannot be removed. Add another folder first."
 msgstr "デフォルトのホームフォルダーは削除できません。先に別のフォルダーを追加してください。"
 
+# en-hash: f2a6c498fb90ee345d997f888fce3b18
 msgid "Delete"
 msgstr "削除"
 
+# en-hash: d75a4353dd512946c7a9a2f870a4c5e3
 msgid "Delete Local Archive After Cloud Upload"
 msgstr "クラウドへのアップロード後にローカルアーカイブを削除"
 
+# en-hash: 50066985329b0d209fe38b46b356a969
 msgid "Delete backup '%s'?\nThis action cannot be undone."
 msgstr "バックアップ '%s' を削除しますか？\nこの操作は取り消せません。"
 
+# en-hash: 27bba4f72dad4114966ba89c6aec01df
 msgid "Delete failed: %s"
 msgstr "削除に失敗しました: %s"
 
+# en-hash: 39f8bfbc450dad78e48627bbeab8db01
 msgid "Delete from Cloud"
 msgstr "クラウドから削除"
 
+# en-hash: 02a7c9456ba90dff6f8b10eb03960145
 msgid "Delete remote backup '%s' from %s?\nThis action cannot be undone."
 msgstr "リモートバックアップ '%s' を %s から削除しますか？\nこの操作は元に戻せません。"
 
+# en-hash: 58f99216d32122408867dd4a3d098341
 msgid "Deleting remote backup..."
 msgstr "リモートバックアップを削除中..."
 
+# en-hash: 3eba76dec995960162d99251c4685a72
 msgid "Device Backup & Restore"
 msgstr "端末バックアップと復元"
 
+# en-hash: 8584b34b65ac94e8c9c012d769803e17
 msgid "Dictionaries & OCR Data"
 msgstr "辞書と OCR データ"
 
+# en-hash: 905c13278062aa09c6af3c74d4e596b9
 msgid "Disconnect / Log Out"
 msgstr "切断 / ログアウト"
 
+# en-hash: b29490bf0f9a9dd9f84439ee1b9e5c74
 msgid "Disconnected from %s."
 msgstr "%s から切断されました。"
 
+# en-hash: f24351e020bd2306cdc4fc7dc6ad2bd2
 msgid "Disk full or write error writing header: %s"
 msgstr "ディスクがいっぱいか、ヘッダーの書き込み中にエラーが発生しました: %s"
 
+# en-hash: 022d19f1ccb67394dac32eaaeccacdd6
 msgid "Disk full: only %s of %s encrypted data written to staging file. Free up space on the Kindle and try again."
 msgstr "ディスクがいっぱいです：%sの暗号化データのうち%sのみがステージングファイルに書き込まれました。Kindleの空き容量を増やしてから再試行してください。"
 
+# en-hash: f92965e2c8a7afb3c1b9a5c09a263636
 msgid "Done"
 msgstr "完了"
 
+# en-hash: 43c55df719a083dd3f4335371bd2e2d2
 msgid "Done (%d)"
 msgstr "完了 (%d)"
 
+# en-hash: 0f71ee70a18dcad9e268820ae88283fc
 msgid "Download failed (HTTP %s): %s"
 msgstr "ダウンロード失敗 (HTTP %s): %s"
 
+# en-hash: 91fbf3ba3dc5f69a8dbd6bd4c3a0a67b
 msgid "Download failed (Network error): %s"
 msgstr "ダウンロードに失敗しました (ネットワークエラー): %s"
 
+# en-hash: c51ce88a3ce7c5dd7ebcc8c4f57003bf
 msgid "Download failed:\n%s"
 msgstr "ダウンロードに失敗しました:\n%s"
 
+# en-hash: 2ae89fbb5548c5c979cdca7a76cc9f1b
 msgid "Download failed: %s"
 msgstr "ダウンロードに失敗しました: %s"
 
+# en-hash: 743f577a610acec9de44d6cfcbe0ef9e
 msgid "Download from %s"
 msgstr "%s からダウンロード"
 
+# en-hash: cd415c49f3c3dcc9db530e8335de52de
 msgid "Download incomplete (%s received out of %s). Network connection may have dropped."
 msgstr "ダウンロードが不完全です（%s受信 / %s）。ネットワーク接続が切断された可能性があります。"
 
+# en-hash: 7bb1531e9c38316baa4eb61316a8d78f
 msgid "Download to Device"
 msgstr "デバイスにダウンロード"
 
+# en-hash: 3e2a96bc96f5ce87681235efea88f27f
 msgid "Download transfer interrupted."
 msgstr "ダウンロード転送が中断されました。"
 
+# en-hash: 6de7f7d7206af4dea103df21db1fc5fe
 msgid "Downloaded %s successfully!"
 msgstr "%s を正常にダウンロードしました！"
 
+# en-hash: 64089d52e6d17e3b80ba6bd80b8bf06c
 msgid "Downloading backup archive (%s)..."
 msgstr "バックアップアーカイブをダウンロード中 (%s)..."
 
+# en-hash: 1270acf3847e19c0542e5d9d4ed46cb7
 msgid "Downloading backup archive..."
 msgstr "バックアップアーカイブをダウンロード中..."
 
+# en-hash: 2648f64cd622baf1e8533966877521b7
 msgid "Downloading: %s / %s (%d%%)"
 msgstr "ダウンロード中: %s / %s (%d%%)"
 
+# en-hash: 289ff661d41024c25647aeb299f0ea76
 msgid "Downloading: %s..."
 msgstr "ダウンロード中: %s..."
 
+# en-hash: f92aa92725095d5531f54b4589d99264
 msgid "Dropbox"
 msgstr "Dropbox"
 
+# en-hash: f1f0f012997827445c2daabb3cf2b1af
 msgid "Enable Scheduled Reminders"
 msgstr "スケジュールリマインダーを有効化"
 
+# en-hash: f7a124dce93e38381ea3023a4f0aa14e
 msgid "Encrypting backup archive..."
 msgstr "アーカイブを暗号化中..."
 
+# en-hash: 0dd934b741df7596241d8bff533fc1c9
 msgid "Encryption stopped early: read only %s of %s."
 msgstr "暗号化が途中で停止しました：%s / %s のみを読み込みました。"
 
+# en-hash: dfc7523a11a7e11b2c7f51cfafdf139c
 msgid "Enter custom filename (without extension):"
 msgstr "ファイル名を入力 (拡張子なし):"
 
+# en-hash: 54e8a9f101fc87da7d8cd250dadae2ef
 msgid "Enter the 6-digit Beam code from the sending device:"
 msgstr "送信側端末に表示された6桁のビームコードを入力:"
 
+# en-hash: 8c4fb2dbe62c8c19f1b5879922810ae0
 msgid "Every 2 Weeks"
 msgstr "2週間ごと"
 
+# en-hash: ec935f96416c04cdcb54cd29c1931e62
 msgid "Every 3 Days"
 msgstr "3日ごと"
 
+# en-hash: 12dc9c172dcbbddbdd606695f1cbd15f
 msgid "Extracting backup files to staging..."
 msgstr "バックアップファイルをステージングに展開しています..."
 
+# en-hash: c634f151487ff6ed8f7f69f634b5e455
 msgid "Extraction failed: %s"
 msgstr "展開失敗: %s"
 
+# en-hash: 0ad2426e3b166029ce69905535b27b98
 msgid "FTP / FTPS"
 msgstr "FTP / FTPS"
 
+# en-hash: 2fba4f70c8201fef6ec0398997717d20
 msgid "FTP Server Settings"
 msgstr "FTPサーバー設定"
 
+# en-hash: 14c218fa6809c1b281059672c219b719
 msgid "FTP authentication failed: %s"
 msgstr "FTP認証に失敗しました: %s"
 
+# en-hash: 3372d3c40e8dfe55c3e1146741b8751c
 msgid "FTP host is required."
 msgstr "FTPホストが必要です。"
 
+# en-hash: 98d57742278d66908ae53b2ef63aedb0
 msgid "FTP settings saved."
 msgstr "FTP設定を保存しました。"
 
+# en-hash: 1f3bde3b224b7ebb44c692b82d4c6af1
 msgid "FTP user rejected: %s"
 msgstr "FTPユーザーが拒否されました: %s"
 
+# en-hash: 03218619387d6343c9b47de134287947
 msgid "Failed to create backup:\n%s"
 msgstr "バックアップ作成失敗:\n%s"
 
+# en-hash: 96310b2cf48706c28110688622ac2cf2
 msgid "Failed to create folder."
 msgstr "フォルダ作成に失敗しました。"
 
+# en-hash: 41f1c27716259076ec04668ffa176fc3
 msgid "Failed to delete remote backup (HTTP %s)"
 msgstr "リモートバックアップの削除に失敗しました (HTTP %s)"
 
+# en-hash: 4d6609033ac9a0d6a86fa7320b35a2d2
 msgid "Failed to fetch cloud backups:\n%s"
 msgstr "クラウドバックアップの取得に失敗しました:\n%s"
 
+# en-hash: 689450633204759bf63bdef8d58160bf
 msgid "Failed to inspect archive:\n%s"
 msgstr "アーカイブの検査に失敗しました:\n%s"
 
+# en-hash: 066742c788be9104eacf23d72ecb80b4
 msgid "Failed to list remote backups (HTTP %s)"
 msgstr "リモートバックアップの一覧表示に失敗しました (HTTP %s)"
 
+# en-hash: e16cdc3620dbf0875c75e6d305896412
 msgid "Failed to prepare encrypted stream"
 msgstr "暗号化ストリームの準備に失敗しました"
 
+# en-hash: e3ee46c8503d4829e70d476cfa34c7b5
 msgid "Failed to refresh authorization: %s. Please reconnect in Settings."
 msgstr "認証の更新に失敗しました: %s。設定で再接続してください。"
 
+# en-hash: ad8802154faed7004677d5b3e630cbef
 msgid "Failed to start %s authorization:\n%s"
 msgstr "%s の認可の開始に失敗しました:\n%s"
 
+# en-hash: 57941c50ba09c716619c005463b2b2c4
 msgid "Fetching backups from %s..."
 msgstr "%s からバックアップを取得中..."
 
+# en-hash: 332d057c38d882caaa299cbe6667aaed
 msgid "Finalizing upload..."
 msgstr "アップロードを完了中..."
 
+# en-hash: 0584ed873640c0651328df1c078a96ed
 msgid "Finalizing..."
 msgstr "仕上げ処理中..."
 
+# en-hash: b0f2b97dc5d2b76b26e040408bb1d8af
 msgid "Folder"
 msgstr "フォルダ"
 
+# en-hash: dd1a67a9684f0d0715c56ac995113bba
 msgid "Folder #%d: %s"
 msgstr "フォルダー #%d: %s"
 
+# en-hash: 59c4ad3f3cb3d812d68fab7a354d4a63
 msgid "Fonts"
 msgstr "フォント"
 
+# en-hash: 97e9ea0d3280470d874bfd2fb34c4b5c
 msgid "Format: .%s"
 msgstr "形式: .%s"
 
+# en-hash: e0daf39823ec1a1a7878c9718f063d5f
 msgid "Google Drive"
 msgstr "Google Drive"
 
+# en-hash: 35c0e105a88d9b3a41c08e628830c494
 msgid "Google Drive download failed (HTTP %s)"
 msgstr "Google Driveのダウンロードに失敗しました (HTTP %s)"
 
+# en-hash: ff533e14bc07e273be5f4406679932c0
 msgid "Google Drive listing failed (HTTP %s)"
 msgstr "Google Driveの一覧表示に失敗しました (HTTP %s)"
 
+# en-hash: 8eaa14983edcffebdb8e2215ef6eef47
 msgid "Google Drive upload failed (HTTP %s): %s"
 msgstr "Google Driveのアップロードに失敗しました (HTTP %s): %s"
 
+# en-hash: ca5841cdf8b228bc02debbb14010191a
 msgid "Google Drive upload initiation failed (HTTP %s): %s"
 msgstr "Google Driveのアップロード開始に失敗しました (HTTP %s): %s"
 
+# en-hash: a2b02708ccda68b79f863991a35b186c
 msgid "HTTPS address of the ephemeral Beam relay:"
 msgstr "一時的な Beam 中継サーバーの HTTPS アドレス:"
 
+# en-hash: 7acdf85c69cc3c5305456a293524386e
 msgid "Hidden"
 msgstr "隠しフォルダー"
 
+# en-hash: e2e28a58abba3f22f34eda693ea318e6
 msgid "Host (e.g. ftp.example.com)"
 msgstr "ホスト (例: ftp.example.com)"
 
+# en-hash: 5d19aad8c06b72d912149903009e682b
 msgid "Host (e.g. sftp.example.com)"
 msgstr "ホスト (例: sftp.example.com)"
 
+# en-hash: 8f67973007158337346584551b093be8
 msgid "Icons"
 msgstr "アイコン"
 
+# en-hash: f6a4f4c9f55ba72c4e36a2af6b2a3c3e
 msgid "In-Progress Books (Active Reading)"
 msgstr "読書中の書籍（アクティブ）"
 
+# en-hash: ec3781988585387fd9554196f8de2b40
 msgid "In-Progress ▸"
 msgstr "読書中 ▸"
 
+# en-hash: 0cd1788cf64d9b3ebe2abe1fd374da22
 msgid "Inspecting backup archive..."
 msgstr "バックアップアーカイブを確認しています..."
 
+# en-hash: 899df7522c1089bcb916d9858439b65b
 msgid "Insufficient disk space to restore books. %s required (%s free)."
 msgstr "書籍を復元するための空き容量が不足しています。必要: %s（空き: %s）。"
 
+# en-hash: 185fdf3f043056d88a297a1a45e410f1
 msgid "Invalid Beam archive format."
 msgstr "無効な Beam アーカイブ形式です。"
 
+# en-hash: 59718b661c677a617f68808887db6664
 msgid "Invalid Beam code or corrupted data."
 msgstr "無効なビームコードまたは破損したデータです。"
 
+# en-hash: 21d51ac22bcbdca6db483f5501582b6f
 msgid "Invalid Beam code."
 msgstr "無効なBeamコードです。"
 
+# en-hash: 102800baa7564cf03c0fe98c672f9cbd
 msgid "Invalid filename in Beam payload."
 msgstr "Beam データ内のファイル名が無効です。"
 
+# en-hash: 81d22541cf9910a2add409abf056027c
 msgid "Invalid filename in backup path."
 msgstr "バックアップパスのファイル名が無効です。"
 
+# en-hash: ebce14b7294ff0be9cea760115786fbc
 msgid "Keep all backups (Unlimited)"
 msgstr "すべてのバックアップを保持 (無制限)"
 
+# en-hash: a596386e6f2c58a4deca493b1dd025d2
 msgid "Keep newest 10 backups"
 msgstr "最新10個のバックアップを保持"
 
+# en-hash: 2be0dda6998662d38de55eb09b740f3b
 msgid "Keep newest 3 backups"
 msgstr "最新3個のバックアップを保持"
 
+# en-hash: 92a4e288a8f9618873bccdeb32c2e0b0
 msgid "Keep newest 5 backups (Default)"
 msgstr "最新5個のバックアップを保持 (デフォルト)"
 
-msgid "Last Backup: %s"
-msgstr "前回のバックアップ: %s"
-
+# en-hash: 55c50541ed98754c2237e716bdd5a5d2
 msgid "Last Scheduled Backup: %s"
 msgstr "前回の定期バックアップ: %s"
 
-msgid "Later"
-msgstr "後で"
-
+# en-hash: d30ca914f4a8a87fc0d6810df4e1e106
 msgid "Less than an hour ago"
 msgstr "1時間以内"
 
+# en-hash: 0b2c08a8740e20fd84d79f4d4600cd20
 msgid "Low disk space warning.\n\nFree space: %s\nEstimated required: %s\n\nContinue anyway?"
 msgstr "ディスク容量不足の警告。\n\n空き容量: %s\n推定必要容量: %s\n\nそれでも続行しますか？"
 
+# en-hash: 79429c7a4f1314ebbe4b2a8455a09ba8
 msgid "Manage %s Backups"
 msgstr "%s バックアップの管理"
 
+# en-hash: e79ab781ed465b50b2570988208270b9
 msgid "Manage Backups"
 msgstr "バックアップ管理"
 
+# en-hash: 6c73f3c18d099f906e1bebe11e3e9ff9
 msgid "Microsoft OneDrive"
 msgstr "Microsoft OneDrive"
 
+# en-hash: 1a84a1dfd3ba5be9c1a688954057e9be
 msgid "Monthly (Every 30 Days)"
 msgstr "毎月 (30日ごと)"
 
+# en-hash: 57df334530fbba0549520ad80fc4dd2f
 msgid "Name of folder on remote storage:"
 msgstr "リモートストレージ上のフォルダ名:"
 
+# en-hash: d178b09cacd82f290b2077ecb350ef81
 msgid "Network transfer interrupted."
 msgstr "ネットワーク転送が中断されました。"
 
+# en-hash: 6e7b34fa59e1bd229b207892956dc41c
 msgid "Never"
 msgstr "なし"
 
+# en-hash: 5148905edb46ca87df979cbb369c403d
 msgid "New Folder"
 msgstr "新規フォルダ"
 
+# en-hash: ff40c126b8b46780477108211fcf70a6
 msgid "No backup files found in:\n%s"
 msgstr "次にバックアップファイルが見つかりません:\n%s"
 
+# en-hash: 3d771b2fff0a50c739161c1e401edabf
 msgid "No backup files found on %s."
 msgstr "%s にバックアップファイルが見つかりません。"
 
+# en-hash: 381a1ea5a9c983d4f0c886bf76a79ee4
 msgid "No cloud provider is currently selected."
 msgstr "現在、クラウドプロバイダーが選択されていません。"
 
+# en-hash: bc4c1050aeeb3ff4240c4894b98f32a9
 msgid "No items found."
 msgstr "項目が見つかりませんでした。"
 
+# en-hash: 9257ea893e1902fd67376e7ec30c29aa
 msgid "No rollback snapshot available to undo."
 msgstr "取り消し可能なロールバックスナップショットがありません。"
 
+# en-hash: 4911d39dfeb5093032e4317a04cef4c1
 msgid "No subfolders in this directory.\nTap 'Select Folder' below to use it, or '+ New' to create a subfolder."
 msgstr "このディレクトリにサブフォルダはありません。\n使用するには下の「フォルダを選択」をタップするか、「+ 新規」で作成してください。"
 
+# en-hash: 6adf97f83acf6453d4a6a4b1070f3754
 msgid "None"
 msgstr "なし"
 
+# en-hash: 0740514c074de339733cec136cc7d0af
 msgid "None (Disabled)"
 msgstr "なし (無効)"
 
+# en-hash: da57e6e1ccfcb5fdae910862ad388cc7
 msgid "Not authenticated. Please connect your account in Settings."
 msgstr "認証されていません。設定でアカウントを接続してください。"
 
+# en-hash: 6344e7b1aeee585a87bad4d8613c0075
 msgid "Number of rolling backups to keep (0 = unlimited):"
 msgstr "保持する世代バックアップ数 (0 = 無制限):"
 
+# en-hash: a2c8dc51d2cf5565468dc298ce0c5d1d
 msgid "OAuth Client ID is not configured for this provider."
 msgstr "このプロバイダーのOAuthクライアントIDが設定されていません。"
 
+# en-hash: e0aa021e21dddbd6d8cecec71e9cf564
 msgid "OK"
 msgstr "OK"
 
+# en-hash: 4b3a20c7a9a98d6c27fe557aa46ba2d5
 msgid "On another e-reader or web browser, enter:"
 msgstr "別のリーダーまたはウェブブラウザで以下を入力してください:"
 
+# en-hash: 8e3ff64e87266cd4eab00bfd008794bc
 msgid "On your phone or computer, open:"
 msgstr "お使いの携帯電話またはコンピュータで、次を開きます:"
 
+# en-hash: e74e5184d08761e9f4b2f2cb1ae51168
 msgid "OneDrive chunk upload failed at %d-%d (HTTP %s): %s"
 msgstr "OneDrive のチャンクアップロードに失敗しました (%d-%d) (HTTP %s): %s"
 
+# en-hash: 6fe7581341c13e04cfffe7c7f809fa4f
 msgid "OneDrive download failed (HTTP %s)"
 msgstr "OneDrive のダウンロードに失敗しました (HTTP %s)"
 
+# en-hash: 63d849bde548506aa5eeca8cfd20ee92
 msgid "OneDrive listing failed (HTTP %s)"
 msgstr "OneDrive の一覧取得に失敗しました (HTTP %s)"
 
+# en-hash: 21c4522959a8dbc45e1eecb12893bb80
 msgid "OneDrive upload session creation failed (HTTP %s): %s"
 msgstr "OneDrive のアップロードセッションの作成に失敗しました (HTTP %s): %s"
 
+# en-hash: 638c05f4f159a403e04aebe94b46a2a8
 msgid "Open Settings"
 msgstr "設定を開く"
 
+# en-hash: d11334638cf7c636a72da22cae9d6373
 msgid "Operation in Progress"
 msgstr "処理中"
 
+# en-hash: 98673c217aececcfbc735066c30b825d
 msgid "Overwrite Existing Books"
 msgstr "既存の書籍を上書きする"
 
+# en-hash: b8065ad2628f1f82f3167af0947b3e43
 msgid "Page %d of %d"
 msgstr "ページ %d / %d"
 
+# en-hash: dc647eb65e6711e155375218212b3964
 msgid "Password"
 msgstr "パスワード"
 
+# en-hash: 5ba75bed6252ebe2fc1cd59ee5cf6558
 msgid "Password or App Token"
 msgstr "パスワードまたはアプリトークン"
 
+# en-hash: 76ad18d2f7c1a4f774b58775d62f2008
 msgid "Password or Key Path (e.g. /path/id_rsa)"
 msgstr "パスワードまたはキーパス (例: /path/id_rsa)"
 
+# en-hash: c4d283323af70979073f5cb6145f3a4b
 msgid "Patches"
 msgstr "パッチ"
 
+# en-hash: 0ccb89d730d0e13ef9f2ce026ae2f68a
 msgid "Please enter a 6-digit Beam code."
 msgstr "6桁のビームコードを入力してください。"
 
+# en-hash: 25e8f2fd2871c8423bbe4e254066cd98
 msgid "Please wait..."
 msgstr "お待ちください..."
 
+# en-hash: ca2313d2b27cec32ef66a1f7cfea3a5b
 msgid "Port (default 21)"
 msgstr "ポート (デフォルト 21)"
 
+# en-hash: 2c6aff751a4dcf83f04104391aaddfe3
 msgid "Port (default 22)"
 msgstr "ポート (デフォルト 22)"
 
+# en-hash: 0463c331120b4965a80dfbe694d5b55b
 msgid "Pre-flight check failed: %s"
 msgstr "事前チェック失敗: %s"
 
+# en-hash: 3491fb9f8ed4c3dc8ce721c205bc428c
 msgid "Preparing backup payload..."
 msgstr "バックアップデータ準備中..."
 
+# en-hash: b6a89b7a8e777e46adb05dea8d16fa84
 msgid "Preparing payload..."
 msgstr "ペイロードを準備中..."
 
+# en-hash: cfb13f78d52700e6873ec2adadb1ebae
 msgid "Preparing restore..."
 msgstr "復元を準備しています..."
 
+# en-hash: bfed40473d5d0d7334fd0a5394e82b52
 msgid "Preparing upload..."
 msgstr "アップロード準備中..."
 
+# en-hash: 27214e3415befed96dc2aa3c66436f33
 msgid "Primary: %s"
 msgstr "プライマリ: %s"
 
+# en-hash: f262fae0a2f17e8c1eb4e9eddb0160e4
 msgid "Proceed"
 msgstr "続行"
 
+# en-hash: 9e3272ea568fdb0e64052f79f37e2c3c
 msgid "QR Code"
 msgstr "QRコード"
 
+# en-hash: 4fe018c28e35e662f93f36f498cc3e12
 msgid "Reading History & Stats"
 msgstr "読書履歴と統計"
 
+# en-hash: 82673499134caf0204fb6bf7e2ace4a4
 msgid "Reading Progress & Notes"
 msgstr "読書進捗とメモ"
 
+# en-hash: 2511a6fd0d0dd0f9f2a1d1acd15d03c3
+msgid "Reading statistics will be applied when KOReader restarts."
+msgstr "読書統計はKOReaderの再起動時に適用されます。"
+
+# en-hash: af99c2d6b1f524f525ec77d46b92d9d8
 msgid "Receive & Restore"
 msgstr "受信して復元"
 
+# en-hash: 77e519ddae046885036c01bb8c3787f7
 msgid "Receive via Beam Code"
 msgstr "ビームコードで受信"
 
+# en-hash: 654866693fd91ce8e9764a218f569918
 msgid "Recommended"
 msgstr "推奨"
 
+# en-hash: 1cd49e2c32c4da2646f94fd0ebc17307
 msgid "Registering code with Beam relay..."
 msgstr "Beam 中継サーバーにコードを登録中..."
 
+# en-hash: eade8417c0d25ef9ac1b42feeed7cea5
 msgid "Relay Server: %s"
 msgstr "リレーサーバー: %s"
 
+# en-hash: 99e7b2be4325d95b34cd6174bd427f4d
 msgid "Reminder Frequency: %s"
 msgstr "リマインダーの頻度: %s"
 
+# en-hash: 2d5e099b29563da5e67db51a71438c04
 msgid "Remote Backup Folder"
 msgstr "リモートバックアップフォルダ"
 
+# en-hash: c4accc921135624317bc1711be1a2576
 msgid "Remote Folder: %s"
 msgstr "リモートフォルダ: %s"
 
+# en-hash: 1063e38cb53d94d386f21227fcd84717
 msgid "Remove"
 msgstr "削除"
 
+# en-hash: e513f16b1cbfa6f21c2447c5aac5eb82
 msgid "Remove this book folder from backup?\n\n%s"
 msgstr "バックアップからこの書籍フォルダーを削除しますか？\n\n%s"
 
+# en-hash: d6ed253ff449bbd9606eff83124f1f2e
 msgid "Reset Default"
 msgstr "初期値に戻す"
 
+# en-hash: ff5bcc0096b8c3ceb34137c7082a3fbf
 msgid "Reset Relay to Default"
 msgstr "リレーをデフォルトにリセット"
 
+# en-hash: 5920e2c262b126e82e3665b475b89060
 msgid "Reset to Default (Home Directory)"
 msgstr "デフォルトにリセット (ホームディレクトリ)"
 
+# en-hash: 51cfbcff36da74a9fc47f3a5140f99f2
 msgid "Restart"
 msgstr "再起動"
 
+# en-hash: 81eb5ecb77b1b927fe2faf6a12559f86
 msgid "Restart KOReader now to apply all changes?"
 msgstr "変更を適用するため KOReader を今すぐ再起動しますか？"
 
+# en-hash: 6b57c8193bf71b9818408e839220a139
 msgid "Restore Backup"
 msgstr "バックアップを復元"
 
+# en-hash: 32d36cb5f2bf223db676df1719e6128a
 msgid "Restore canceled. No system files were modified."
 msgstr "復元がキャンセルされました。システムファイルは変更されていません。"
 
+# en-hash: c9f2b9e4673b26c89d8bf11abf2248ae
 msgid "Restore completed."
 msgstr "復元が完了しました。"
 
+# en-hash: fca563e14598ea95a2c1bd367cfb15da
 msgid "Restore failed: %s"
 msgstr "復元に失敗しました: %s"
 
+# en-hash: 79f372a326d4dfebdc37877103a191cb
 msgid "Restoring Backup"
 msgstr "バックアップを復元中"
 
+# en-hash: 459b47c6f549964ceff3c90a700748a4
 msgid "Restoring book files directly to library..."
 msgstr "書籍ファイルをライブラリに直接復元しています..."
 
+# en-hash: 0c3b566bc621cb23ac19bc5a8309064c
 msgid "Retention Limit"
 msgstr "保持上限"
 
+# en-hash: f60aceb5f241efe866d276a90f740568
 msgid "Retention Limit: Keep all (Unlimited)"
 msgstr "保持制限: すべて保持 (無制限)"
 
+# en-hash: 8cf857e68c82670f25c36a1648d648d6
 msgid "Retention Limit: Keep newest %d backups"
 msgstr "保持上限: 最新の %d 個を保持"
 
+# en-hash: 6327b4e59f58137083214a1fec358855
 msgid "Retry"
 msgstr "再試行"
 
+# en-hash: ed5c2c8b4c48bb6a2b8a8cbbcb6ec4a3
 msgid "Revert to the pre-restore rollback snapshot?\n\nThis will undo the last restore and return your settings and patches to their prior state.\n\nKOReader will restart immediately."
 msgstr "復元前のロールバックスナップショットに戻しますか？\n\n前回の復元が取り消され、設定とパッチが復元前の状態に戻ります。\n\nKOReader は直ちに再起動します。"
 
+# en-hash: e59c629f88ff9b3d6b64de5fe3d9382e
 msgid "Reverting to rollback snapshot..."
 msgstr "スナップショットへロールバック中..."
 
+# en-hash: 4ae4a12c457922cbf77b141882ff169c
 msgid "Run Scheduled Backup Now"
 msgstr "今すぐ定期バックアップを実行"
 
+# en-hash: 5b68b56be9950bc946d6cfb82f19de5b
 msgid "SFTP (SSH)"
 msgstr "SFTP (SSH)"
 
+# en-hash: 988b41e565ddb92d43a2145bf2386bcd
 msgid "SFTP Server Settings"
 msgstr "SFTPサーバー設定"
 
+# en-hash: 7807b386a0c10f98692b213179b479b5
 msgid "SFTP client ('sftp' binary) is not installed on this system."
 msgstr "SFTPクライアント（'sftp'バイナリ）はこのシステムにインストールされていません。"
 
+# en-hash: 55bd3b0489406091d70e2aec7ad50ef9
 msgid "SFTP connection failed: %s"
 msgstr "SFTP接続に失敗しました: %s"
 
+# en-hash: b1a363b323d242adeaa8dae6ef72a044
 msgid "SFTP download failed: %s"
 msgstr "SFTPダウンロードに失敗しました: %s"
 
+# en-hash: be6983afed33bc1d99de77988128eb01
 msgid "SFTP host is required."
 msgstr "SFTPホストが必要です。"
 
+# en-hash: cd803df66da6fd2e76818abe54f6edbd
 msgid "SFTP is not available on this device.\nPlease use WebDAV, FTP, or Google Drive instead."
 msgstr "SFTPはこのデバイスで利用できません。\n代わりにWebDAV、FTP、またはGoogleドライブを使用してください。"
 
+# en-hash: a19f2e2d0f23a888a33e79f4fc19d871
 msgid "SFTP settings saved."
 msgstr "SFTP設定を保存しました。"
 
+# en-hash: ee8bde78dc3132bbaf0667bdc6022456
 msgid "SFTP upload failed: %s"
 msgstr "SFTPアップロードに失敗しました: %s"
 
+# en-hash: 3a5690f3a280a4a323983b5a294a17b7
 msgid "Sanitize Hardware Settings"
 msgstr "ハードウェア設定を自動調整"
 
+# en-hash: c9cc8cce247e49bae79f15173ce97354
 msgid "Save"
 msgstr "保存"
 
+# en-hash: db3b3b390772b2e502f5a7f4b00175a8
 msgid "Scheduled Backup Reminders"
 msgstr "スケジュールされたバックアップのリマインダー"
 
+# en-hash: 569765c561deb9a749be470435a5ca6e
 msgid "Scheduled backup canceled."
 msgstr "スケジュールされたバックアップがキャンセルされました。"
 
+# en-hash: 46c97957fef3f812e375709b9e6ef8ee
 msgid "Scheduled backup created and uploaded to %s!\n\nFile: %s\nSize: %s"
 msgstr "スケジュールされたバックアップが作成され、%s にアップロードされました！\n\nファイル: %s\nサイズ: %s"
 
+# en-hash: 71479a5067d91bdba4c588c5eabb496d
 msgid "Scheduled backup failed:\n%s"
 msgstr "スケジュールされたバックアップに失敗しました:\n%s"
 
+# en-hash: cb95f5f307c64043351b5125571b350a
 msgid "Screensavers"
 msgstr "スクリーンセーバー"
 
+# en-hash: 45e96c0a422ce8a1a6ec1bd5eb9625c6
 msgid "Select All"
 msgstr "すべて選択"
 
+# en-hash: 409b6ffa21e6e70cedc0d0c79410b25c
 msgid "Select Backup Folder"
 msgstr "バックアップフォルダを選択"
 
+# en-hash: 5f0e9acb2c1630beb06bcf301ce2e2b2
 msgid "Select Book Folder to Add"
 msgstr "追加する書籍フォルダーを選択"
 
+# en-hash: a33e265f9c8b3084d51cc4779fe79247
 msgid "Select Book Folders"
 msgstr "書籍フォルダを選択"
 
+# en-hash: a7fad80dbd7a0ee23639d348f1dbd4a5
 msgid "Select Books Folder"
 msgstr "書籍フォルダを選択"
 
+# en-hash: 80539964a77dc923af2f7d693bddfbee
 msgid "Select Cloud Storage Provider"
 msgstr "クラウドストレージプロバイダーを選択"
 
+# en-hash: deffb03a57b0deaf912f04da4575848f
 msgid "Select Folder"
 msgstr "フォルダを選択"
 
+# en-hash: 2e3a19b9cf1ce0e581d7fa7ac103e3eb
 msgid "Selected Folder"
 msgstr "選択されたフォルダ"
 
+# en-hash: 0894e6d49ad0861c41f983c0f7e7e751
 msgid "Selected Subfolders..."
 msgstr "選択されたサブフォルダ..."
 
+# en-hash: da21632e4b6dade5cf6d55bd5e7302cd
 msgid "Selected provider driver is not available."
 msgstr "選択されたプロバイダーのドライバーは利用できません。"
 
+# en-hash: 722232f671d45e7ebf09259686ebc0e6
 msgid "Server URL (e.g. https://cloud.example.com/remote.php/dav/files/user)"
 msgstr "サーバーURL（例：https://cloud.example.com/remote.php/dav/files/user）"
 
+# en-hash: a42f23891ca34db0a17c71a7ee2f515b
 msgid "Server URL is required."
 msgstr "サーバーURLが必要です。"
 
+# en-hash: 449a20e53be283f72dc450dbdb10fe6f
 msgid "Server greeting failed: %s"
 msgstr "サーバーへの挨拶に失敗しました: %s"
 
+# en-hash: 643b9b06521327e57a03362555f9cb02
 msgid "Session expired. Please reconnect your account in Settings."
 msgstr "セッションが期限切れになりました。設定でアカウントを再接続してください。"
 
+# en-hash: dcc9b974ef5d851dac22de0e12385955
 msgid "Settings & UI Gestures"
 msgstr "設定と操作ジェスチャー"
 
+# en-hash: a353f86430afe39c08e95fb44fee46fa
 msgid "Snooze"
 msgstr "スヌーズ"
 
+# en-hash: 21b30dde9cf4f9eb1d0b467200cadc03
 msgid "Snooze Reminder"
 msgstr "リマインダーをスヌーズ"
 
+# en-hash: 022304b329e3f8ec0baa1b0dff584aae
 msgid "Source directory does not exist: %s"
 msgstr "コピー元ディレクトリが存在しません: %s"
 
+# en-hash: 57bb488549e73f3d5f8009649867ae75
 msgid "Storage Locations & Paths"
 msgstr "保存場所とパス"
 
+# en-hash: 2b6c445ab31410669df98214429beeab
 msgid "Storage Provider: %s"
 msgstr "ストレージプロバイダー: %s"
 
+# en-hash: 6fa373b3bf8a90deffa023b29b27752b
 msgid "Style Tweaks"
 msgstr "スタイル調整"
 
+# en-hash: ee93a26a833941b352c88605dad981d6
 msgid "Successfully reverted to rollback snapshot."
 msgstr "スナップショットへのロールバックが完了しました。"
 
+# en-hash: 0cbc6611f5540bd0809a388dc95a615b
 msgid "Test"
 msgstr "テスト"
 
+# en-hash: 8537e08014e28b87205a7cd2f8e9bde2
 msgid "Test Cloud Connection"
 msgstr "クラウド接続テスト"
 
+# en-hash: 49ab5aaeb16e40d2787f6cc6532c99a3
 msgid "Test Connection"
 msgstr "接続テスト"
 
+# en-hash: 3cf8f715e7de6b4ee25d44d94c470e9c
 msgid "Test Reminder Now"
 msgstr "今すぐリマインダーをテスト"
 
+# en-hash: 1657047945cd79b1052a6d3a761e1347
 msgid "Testing %s connection..."
 msgstr "%s の接続テスト中..."
 
+# en-hash: 1fcfa381840b7f72dc35b91b84578009
 msgid "Testing FTP connection..."
 msgstr "FTP接続をテスト中..."
 
+# en-hash: 118431876fb3d109db7ab2f2e72db7cf
 msgid "Testing SFTP connection..."
 msgstr "SFTP接続をテスト中..."
 
+# en-hash: 5c716e457ef53b443ff45e4ee00ff757
 msgid "Testing WebDAV connection..."
 msgstr "WebDAV接続をテスト中..."
 
+# en-hash: 7087abe92c13bbc4e9be44c29abbd193
 msgid "Testing cloud connection..."
 msgstr "クラウド接続をテスト中..."
 
+# en-hash: b2579d28afc641047dd50ad298def609
 msgid "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with book files, reading statistics, dictionaries, or fonts, please transfer via Cloud Storage, USB, or create a lighter backup."
 msgstr "このバックアップは %s であり、Beam の 100MB 制限を超えています。\n\nBeam は設定やプラグインの高速転送向けです。書籍、統計、辞書、フォントを含む完全なバックアップは、クラウドストレージや USB を利用するか、軽量なバックアップを作成してください。"
 
-msgid "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with reading statistics, dictionaries, or fonts, please transfer via USB or create a lighter backup."
-msgstr "このバックアップは %s であり、100MB の Beam 転送制限を超えています。\n\nBeam は、設定やプラグインの高速ワイヤレス転送用に設計されています。読書統計、辞書、フォントを含む完全なバックアップについては、USB 経由で転送するか、より軽量なバックアップを作成してください。"
-
+# en-hash: 74f11079fa87c6f76b2c6fdaa74aab3f
 msgid "This backup is %s. Large wireless transfers on Kindle can take several minutes.\n\nDo you want to proceed with Beaming?"
 msgstr "このバックアップは%sです。Kindleでの大規模な無線転送には数分かかる場合があります。\n\nBeamで続行しますか？"
 
+# en-hash: 399f3490da464aa270fa7efd91d9e7f2
 msgid "This folder is already in the book folders list."
 msgstr "このフォルダーはすでに書籍フォルダーリストに存在します。"
 
+# en-hash: c7fcadfb9d8d33e697f394cf22598623
 msgid "Undo Last Restore"
 msgstr "前回の復元を取り消す"
 
+# en-hash: 70708f49ce9f2126eff1a042468ed746
 msgid "Undo failed: %s"
 msgstr "元に戻せませんでした: %s"
 
+# en-hash: 47e6e74ed1394da91cdf1d7baa6d7212
 msgid "Upload failed (HTTP %s): %s"
 msgstr "アップロード失敗 (HTTP %s): %s"
 
+# en-hash: a581add5493e4acf7fb8739c3b1981bb
 msgid "Upload failed (Network error): %s"
 msgstr "アップロードに失敗しました (ネットワークエラー): %s"
 
+# en-hash: 7fe4bdeb8f9a1be31a8886a37b11d32c
 msgid "Upload incomplete: relay received only %s of %s. The wireless connection was cut off."
 msgstr "アップロード不完全：リレーは %s / %s しか受信しませんでした。無線接続が切断されました。"
 
+# en-hash: c6cd77dd481bbbeb63ff14958cdc286a
 msgid "Upload session append failed (HTTP %s): %s"
 msgstr "アップロードセッションの追加に失敗しました (HTTP %s): %s"
 
+# en-hash: b1e9485e1ce1e324485d42eb81445850
 msgid "Upload session finish failed (HTTP %s): %s"
 msgstr "アップロードセッションの完了に失敗しました (HTTP %s): %s"
 
+# en-hash: 5009712d7fc8151f002b93269cb6d018
 msgid "Upload session start failed (HTTP %s): %s"
 msgstr "アップロードセッションの開始に失敗しました (HTTP %s): %s"
 
+# en-hash: 665d94ec8377d7613699ea5c857c4fb1
 msgid "Upload to %s"
 msgstr "%sにアップロード"
 
+# en-hash: ab9d8de2743aacb5969419a2e189b84b
 msgid "Upload to Cloud"
 msgstr "クラウドにアップロード"
 
+# en-hash: aa53fd74baab34f6679ac8269a9f8dc4
 msgid "Upload to Cloud on Completion"
 msgstr "完了時にクラウドへアップロード"
 
+# en-hash: 0a94e726b85475b873afad771c04e4e8
 msgid "Upload to Cloud on Creation"
 msgstr "作成時にクラウドへアップロード"
 
+# en-hash: 5718c95a96738cd9c74c474de1f27d16
 msgid "Upload to Cloud on Creation: No"
 msgstr "作成時にクラウドへアップロード: いいえ"
 
+# en-hash: b74869af01e4e561569b5a13e049b618
 msgid "Upload to Cloud on Creation: Not Configured"
 msgstr "作成時にクラウドへアップロード: 未設定"
 
+# en-hash: 023a8772362b3af15fb85f247a9d2ec2
 msgid "Upload to Cloud on Creation: Yes (%s)"
 msgstr "作成時にクラウドへアップロード: はい (%s)"
 
+# en-hash: 55c11e4b0000b4cf083ae1ff648d5946
 msgid "Uploading backup archive..."
 msgstr "アーカイブをアップロード中..."
 
+# en-hash: ea6476a63b0c316c17f39f6ff17267c8
 msgid "Uploading: %s / %s (%d%%)"
 msgstr "アップロード中：%s / %s (%d%%)"
 
+# en-hash: 86650eb950d0e08a5dd35fbcd4303482
 msgid "User Plugins"
 msgstr "ユーザープラグイン"
 
+# en-hash: f6039d44b29456b20f8f373155ae4973
 msgid "Username"
 msgstr "ユーザー名"
 
+# en-hash: bb95a9ec0ed61e525a82023357a24e7e
 msgid "Username (or 'anonymous')"
 msgstr "ユーザー名（または'anonymous'）"
 
+# en-hash: 7b12c6225bde4c87c5300306965c3f0b
 msgid "Verifying integrity..."
 msgstr "整合性を検証しています..."
 
+# en-hash: 4d65b3bed183b9aa051f4042e1036206
 msgid "Waiting for authorization..."
 msgstr "承認を待っています..."
 
+# en-hash: 730fc449f76265956a291010c0f7ba8c
 msgid "WebDAV (Nextcloud / NAS)"
 msgstr "WebDAV (Nextcloud / NAS)"
 
+# en-hash: 6f7329f5681a6dcb49b13c6b20c087c4
 msgid "WebDAV Server Settings"
 msgstr "WebDAVサーバー設定"
 
+# en-hash: 969da9ae59c9eb1141cacaf75ba8c019
 msgid "WebDAV download failed (HTTP %s)"
 msgstr "WebDAVダウンロード失敗 (HTTP %s)"
 
+# en-hash: f685981e27a29fd49219c05ee1cde8f4
 msgid "WebDAV settings saved."
 msgstr "WebDAV設定を保存しました。"
 
+# en-hash: 81f8b6f454d5bba8d33f66cfb199e373
 msgid "WebDAV upload failed (HTTP %s): %s"
 msgstr "WebDAVアップロード失敗 (HTTP %s): %s"
 
+# en-hash: 29dc8630e447e3bfa2d29bdd8a61382c
 msgid "Weekly (Every 7 Days)"
 msgstr "毎週 (7日ごと)"
 
+# en-hash: ebfe9ce86e6e9fb953aa7a25b59c1956
 msgid "Yesterday"
 msgstr "昨日"
 
-msgid "Your scheduled backup is due.\nLast backup: %s\n\nWould you like to back up your device now?"
-msgstr "予定されていたバックアップの期限です。\n最終バックアップ: %s\n\n今すぐデバイスをバックアップしますか？"
-
+# en-hash: 9574ffaaed4ae6bef2bd2495749b169b
 msgid "Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"
 msgstr "予定されていたバックアップの期限です。\n前回の定期バックアップ: %s\n\n今すぐデバイスをバックアップしますか？"
 
+# en-hash: 8a0f8dd0f5dcef2a721fb9e116f0398a
 msgid "[Include books directly in this folder]"
 msgstr "[このフォルダ直下の書籍を含める]"
 

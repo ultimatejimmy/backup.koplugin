@@ -338,6 +338,9 @@ msgstr "Could not create OneDrive folder '%s' (HTTP %s): %s"
 msgid "Could not read file: %s"
 msgstr "Could not read file: %s"
 
+msgid "Could not restore: %s (the backup copy is damaged)."
+msgstr "Could not restore: %s (the backup copy is damaged)."
+
 msgid "Could not write file: %s"
 msgstr "Could not write file: %s"
 
@@ -626,14 +629,8 @@ msgstr "Keep newest 3 backups"
 msgid "Keep newest 5 backups (Default)"
 msgstr "Keep newest 5 backups (Default)"
 
-msgid "Last Backup: %s"
-msgstr "Last Backup: %s"
-
 msgid "Last Scheduled Backup: %s"
 msgstr "Last Scheduled Backup: %s"
-
-msgid "Later"
-msgstr "Later"
 
 msgid "Less than an hour ago"
 msgstr "Less than an hour ago"
@@ -784,6 +781,9 @@ msgstr "Reading History & Stats"
 
 msgid "Reading Progress & Notes"
 msgstr "Reading Progress & Notes"
+
+msgid "Reading statistics will be applied when KOReader restarts."
+msgstr "Reading statistics will be applied when KOReader restarts."
 
 msgid "Receive & Restore"
 msgstr "Receive & Restore"
@@ -1013,9 +1013,6 @@ msgstr "Testing cloud connection..."
 msgid "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with book files, reading statistics, dictionaries, or fonts, please transfer via Cloud Storage, USB, or create a lighter backup."
 msgstr "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with book files, reading statistics, dictionaries, or fonts, please transfer via Cloud Storage, USB, or create a lighter backup."
 
-msgid "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with reading statistics, dictionaries, or fonts, please transfer via USB or create a lighter backup."
-msgstr "This backup is %s, which exceeds the 100MB Beam transfer limit.\n\nBeam is designed for fast wireless transfer of settings and plugins. For full backups with reading statistics, dictionaries, or fonts, please transfer via USB or create a lighter backup."
-
 msgid "This backup is %s. Large wireless transfers on Kindle can take several minutes.\n\nDo you want to proceed with Beaming?"
 msgstr "This backup is %s. Large wireless transfers on Kindle can take several minutes.\n\nDo you want to proceed with Beaming?"
 
@@ -1108,9 +1105,6 @@ msgstr "Weekly (Every 7 Days)"
 
 msgid "Yesterday"
 msgstr "Yesterday"
-
-msgid "Your scheduled backup is due.\nLast backup: %s\n\nWould you like to back up your device now?"
-msgstr "Your scheduled backup is due.\nLast backup: %s\n\nWould you like to back up your device now?"
 
 msgid "Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"
 msgstr "Your scheduled backup is due.\nLast scheduled backup: %s\n\nWould you like to back up your device now?"

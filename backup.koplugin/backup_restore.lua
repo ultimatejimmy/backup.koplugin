@@ -34,6 +34,17 @@ local _ = Localization:getHelper()
 
 local RestoreEngine = {}
 
+--- Target book folders for this restore: explicit options first, else the device's
+-- configured folders. Always a dense list of real paths.
+local function resolveTargetBooksDirs(options)
+    local dirs = ArchiverMgr.sanitizeDirList(options.books_dirs)
+    if dirs and #dirs > 0 then return dirs end
+    if type(options.books_dir) == "string" and options.books_dir ~= "" then
+        return { options.books_dir }
+    end
+    return ArchiverMgr.getEffectiveBooksDirs()
+end
+
 local function getDataDir()
     return (ok_ds and DataStorage and DataStorage.getDataDir and DataStorage:getDataDir()) or "."
 end
@@ -116,8 +127,8 @@ function RestoreEngine.restoreSqliteDatabase(staged_dir, target_dir, db_name)
     local wal_size = lfs.attributes(staged_wal, "size") or 0
     local carry_wal = false
 
-    local ok_sq3, SQ3 = pcall(require, "ljsqlite3")
-    if ok_sq3 and SQ3 and type(SQ3.open) == "function" then
+    local SQ3 = ArchiverMgr.loadSqlite()
+    if SQ3 then
         local ok_open, db = pcall(SQ3.open, staged_db)
         if not ok_open or not db then
             return false, "Cannot open staged database " .. db_name .. ": " .. tostring(db)
@@ -496,7 +507,7 @@ end
 --     on_progress = function(current, total, filename),
 -- }
 -- @return boolean, string, table: success, message, details
-function RestoreEngine.executeRestore(archive_path, options)
+local function executeRestoreUnsafe(archive_path, options)
     options = options or {}
     local data_dir = getDataDir()
     local staging_dir = getStagingDir()
@@ -522,7 +533,7 @@ function RestoreEngine.executeRestore(archive_path, options)
     local selected_components = options.selected_components or manifest.components or Constants.DEFAULT_COMPONENT_SELECTION
 
     -- Pre-flight disk space check if books are being restored
-    local target_books_dirs = options.books_dirs or (options.books_dir and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+    local target_books_dirs = resolveTargetBooksDirs(options)
     local primary_books_dir = target_books_dirs[1] or ArchiverMgr.getEffectiveBooksDir()
 
     if selected_components[Constants.COMPONENTS.BOOKS] then
@@ -607,7 +618,7 @@ function RestoreEngine.executeRestore(archive_path, options)
                     cur_settings_tbl = {}
                 end
             end
-            local target_books_dirs = options.books_dirs or (options.books_dir and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+            local target_books_dirs = resolveTargetBooksDirs(options)
             local target_options = {
                 books_dir = target_books_dirs[1] or ArchiverMgr.getEffectiveBooksDir(),
                 books_dirs = target_books_dirs,
@@ -739,7 +750,7 @@ function RestoreEngine.executeRestore(archive_path, options)
 
     -- 10. Process reading progress & annotations (docsettings)
     if selected_components[Constants.COMPONENTS.DOCSETTINGS] then
-        local target_books_dirs = options.books_dirs or (options.books_dir and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+        local target_books_dirs = resolveTargetBooksDirs(options)
         local primary_books_dir = target_books_dirs[1] or ArchiverMgr.getEffectiveBooksDir()
 
         -- 10a. Restore sidecars relative to primary books_dir
@@ -801,7 +812,7 @@ function RestoreEngine.executeRestore(archive_path, options)
 
     -- 11. Process reading history & stats
     if selected_components[Constants.COMPONENTS.HISTORY] then
-        local target_books_dirs = options.books_dirs or (options.books_dir and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+        local target_books_dirs = resolveTargetBooksDirs(options)
         local primary_books_dir = target_books_dirs[1] or ArchiverMgr.getEffectiveBooksDir()
 
         -- 11a. Restore modern history.lua
@@ -813,10 +824,11 @@ function RestoreEngine.executeRestore(archive_path, options)
         end
 
         if staged_hist_path then
-            local origin_books_dirs = (manifest and manifest.device and manifest.device.books_dirs)
+            -- Older backups could carry a numeric 0 in books_dirs; keep only real paths
+            local origin_books_dirs = ArchiverMgr.sanitizeDirList(manifest and manifest.device and manifest.device.books_dirs)
             if not origin_books_dirs or #origin_books_dirs == 0 then
                 local legacy_origin = manifest and manifest.device and manifest.device.books_dir
-                if legacy_origin and legacy_origin ~= "" then
+                if type(legacy_origin) == "string" and legacy_origin ~= "" then
                     origin_books_dirs = { legacy_origin }
                 else
                     origin_books_dirs = {}
@@ -990,6 +1002,22 @@ function RestoreEngine.executeRestore(archive_path, options)
         pending_databases = pending_databases,
         failed_databases = failed_databases,
     }
+end
+
+--- Executes the restore sequence. Never throws: an unexpected error cleans up the
+-- staging area and is returned as a failure, so callers (and the progress dialog
+-- waiting on them) always get an answer.
+-- @return boolean, string, table: success, message, details
+function RestoreEngine.executeRestore(archive_path, options)
+    local results = { xpcall(executeRestoreUnsafe, debug.traceback, archive_path, options) }
+    if results[1] then
+        return unpack(results, 2, table.maxn(results))
+    end
+    local err = tostring(results[2])
+    logger.warn("Restore: unexpected error:", err)
+    pcall(RestoreEngine.removeDir, getStagingDir())
+    local first_line = err:match("^[^\n]*") or err
+    return false, string.format(_("Unexpected error during restore: %s"), first_line)
 end
 
 --- Undoes the last restore by restoring the pre-restore rollback snapshot.

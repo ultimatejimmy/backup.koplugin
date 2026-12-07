@@ -311,6 +311,50 @@ describe("backup_restore", function()
             assert.are.equal(0, calls)
         end)
 
+        it("restores history from a manifest whose books_dirs contains a stray 0", function()
+            -- Exact shape of the manifest that hung the restore dialog
+            local lib = test_base .. "/lib"
+            os.execute("mkdir -p \"" .. lib .. "\"")
+            local archive_path = backup_dir .. "/zero_dirs.zip"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+            writer:addMemory("history/history.lua", "return { { file = '/old/lib/a.epub', time = 1 } }")
+            local manifest = Manifest.create{
+                backup_name = "zero dirs",
+                components = { [Constants.COMPONENTS.HISTORY] = true },
+            }
+            manifest.device.books_dirs = { "/old/lib", 0, "/old/other" }
+            writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(manifest))
+            writer:close()
+            if not lfs_mode(archive_path) then archive_path = archive_path:gsub("%.zip$", ".tar") end
+
+            local ok, msg = RestoreEngine.executeRestore(archive_path, {
+                mode = Sanitizer.MODE_SANITIZED,
+                books_dirs = { lib, 0 },
+                selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+            })
+            assert.is_true(ok, tostring(msg))
+            local hist = dofile(data_dir .. "/history.lua")
+            assert.are.equal(lib .. "/a.epub", hist[1].file)
+        end)
+
+        it("returns a failure instead of throwing when the restore hits an unexpected error", function()
+            local archive_path = backup_dir .. "/boom.tar"
+            local writer = ArchiverMgr.createWriter(archive_path, "tar")
+            writer:addMemory(Constants.MANIFEST_FILE_NAME, Manifest.serialize(Manifest.create{
+                backup_name = "boom", components = { [Constants.COMPONENTS.HISTORY] = true },
+            }))
+            writer:close()
+            local ok_call, ok, msg = pcall(RestoreEngine.executeRestore, archive_path, {
+                mode = Sanitizer.MODE_RAW,
+                selected_components = { [Constants.COMPONENTS.HISTORY] = true },
+                on_applying_phase = function() error("simulated failure") end,
+            })
+            assert.is_true(ok_call)
+            assert.is_false(ok)
+            assert.is_truthy(tostring(msg):find("simulated failure", 1, true))
+            assert.is_nil(lfs_mode(data_dir .. "/cache/" .. Constants.STAGING_DIR_NAME))
+        end)
+
         it("discards an orphaned pending WAL without a pending database", function()
             local live = data_dir .. "/settings/statistics.sqlite3"
             writeFile(live, "SQLite format 3\0live")

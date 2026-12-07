@@ -261,6 +261,51 @@ describe("backup_archiver", function()
             os.execute("rm -rf " .. data_dir)
         end)
 
+        it("never leaks gsub's match count into book folder lists", function()
+            local lfs = require("libs/libkoreader-lfs")
+            local home = "/tmp/test_home_dir_fallback"
+            os.execute("mkdir -p " .. home)
+            local orig_read = _G.G_reader_settings.readSetting
+            _G.G_reader_settings.readSetting = function(self, key)
+                if key == "home_dir" then return home .. "/" end
+                if key == "backup_settings" then return nil end
+                return orig_read(self, key)
+            end
+            -- no valid custom dirs -> falls back to home_dir
+            local dirs = ArchiverMgr.getEffectiveBooksDirs({ "/definitely/not/here" })
+            _G.G_reader_settings.readSetting = orig_read
+            os.execute("rm -rf " .. home)
+            assert.are.same({ home }, dirs)
+        end)
+
+        it("sanitizeDirList repairs folder lists saved with a stray 0", function()
+            assert.are.same({ "/a", "/b", "/c" }, ArchiverMgr.sanitizeDirList({ "/a", 0, "/b", "", "/c" }))
+            assert.are.same({ "/a", "/c" }, ArchiverMgr.sanitizeDirList({ [1] = "/a", [3] = "/c" }))
+            assert.is_nil(ArchiverMgr.sanitizeDirList(nil))
+        end)
+
+        it("Manifest.create keeps only real paths in books_dirs", function()
+            local Manifest = require("backup_manifest")
+            local m = Manifest.create{ books_dirs = { "/lib", 0, "/other" } }
+            assert.are.same({ "/lib", "/other" }, m.device.books_dirs)
+            assert.are.equal("/lib", m.device.books_dir)
+            assert.is_nil(Manifest.create{}.device.books_dirs)
+        end)
+
+        it("loads KOReader's SQLite binding under its real module name first", function()
+            local real = { open = function() end }
+            local fallback = { open = function() end }
+            local orig_real, orig_fb = package.loaded["lua-ljsqlite3/init"], package.loaded["ljsqlite3"]
+            package.loaded["lua-ljsqlite3/init"] = real
+            package.loaded["ljsqlite3"] = fallback
+            local got = ArchiverMgr.loadSqlite()
+            package.loaded["lua-ljsqlite3/init"] = nil
+            local got_fallback = ArchiverMgr.loadSqlite()
+            package.loaded["lua-ljsqlite3/init"], package.loaded["ljsqlite3"] = orig_real, orig_fb
+            assert.are.equal(real, got)
+            assert.are.equal(fallback, got_fallback)
+        end)
+
         it("gracefully fails when given invalid archive path", function()
             local ok, err = ArchiverMgr.createBackup{
                 archive_path = nil,

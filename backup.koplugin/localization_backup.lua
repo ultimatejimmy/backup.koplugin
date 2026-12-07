@@ -131,7 +131,7 @@ local function resolveScriptDir()
     if dir:sub(-1) == "/" or dir:sub(-1) == "\\" then
         dir = dir:sub(1, -2)
     end
-    return dir:gsub("\\", "/")
+    return (dir:gsub("\\", "/"))
 end
 
 -- Detect system language from KOReader settings or environment

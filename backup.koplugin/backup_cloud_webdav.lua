@@ -62,7 +62,7 @@ local function normalizeUrl(url)
     end
     -- Collapse multiple consecutive trailing slashes down to a single slash,
     -- but preserve a single trailing slash if provided by the user.
-    return url:gsub("/+$", "/")
+    return (url:gsub("/+$", "/"))
 end
 WebDAV._normalizeUrl = normalizeUrl
 

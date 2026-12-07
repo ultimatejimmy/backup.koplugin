@@ -76,6 +76,20 @@ function Manifest.create(options)
     local date_str = os.date("%Y-%m-%d %H:%M:%S", now)
     local date_iso = os.date("!%Y-%m-%dT%H:%M:%SZ", now)
 
+    -- Only real paths, in order: a stray non-string entry here crashes history restore
+    local books_dirs = nil
+    if type(options.books_dirs) == "table" then
+        local keys = {}
+        for k in pairs(options.books_dirs) do
+            if type(k) == "number" then table.insert(keys, k) end
+        end
+        table.sort(keys)
+        books_dirs = {}
+        for _, k in ipairs(keys) do
+            local d = options.books_dirs[k]
+            if type(d) == "string" and d ~= "" then table.insert(books_dirs, d) end
+        end
+    end
     local manifest = {
         manifest_version = 1,
         created_at = now,
@@ -89,8 +103,8 @@ function Manifest.create(options)
             platform = Manifest.getPlatformName(),
             koreader_version = Manifest.getKOReaderVersion(),
             screen = Manifest.getScreenInfo(),
-            books_dir = options.books_dir or (options.books_dirs and options.books_dirs[1]),
-            books_dirs = options.books_dirs,
+            books_dir = (type(options.books_dir) == "string" and options.books_dir) or (books_dirs and books_dirs[1]),
+            books_dirs = books_dirs,
         },
         components = options.components or Constants.DEFAULT_COMPONENT_SELECTION,
         installed_plugins = options.plugins or {},

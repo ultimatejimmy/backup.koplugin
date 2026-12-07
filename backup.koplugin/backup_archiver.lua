@@ -394,6 +394,35 @@ function ArchiverMgr.getAvailableDictionaries(data_dir)
     return list
 end
 
+--- Normalizes a directory path: forward slashes, no trailing slash ("/" stays "/").
+-- Returns exactly one value; string.gsub also returns a match count, which must
+-- never leak into a table constructor or list.
+local function normalizeDir(path)
+    local norm = (path:gsub("\\", "/"))
+    norm = (norm:gsub("/+$", ""))
+    if norm == "" then norm = "/" end
+    return norm
+end
+ArchiverMgr.normalizeDir = normalizeDir
+
+--- Returns a dense copy of a directory list keeping only non-empty strings.
+-- Repairs lists corrupted by earlier versions (e.g. a stray numeric 0 entry).
+function ArchiverMgr.sanitizeDirList(list)
+    if type(list) ~= "table" then return nil end
+    local out = {}
+    local max_idx = 0
+    for k in pairs(list) do
+        if type(k) == "number" and k > max_idx then max_idx = k end
+    end
+    for idx = 1, max_idx do
+        local d = list[idx]
+        if type(d) == "string" and d ~= "" then
+            table.insert(out, d)
+        end
+    end
+    return out
+end
+
 --- Resolves the list of effective books/library directories.
 -- Priority: custom_dirs -> custom_books_dirs/custom_books_dir in settings -> home_dir in G_reader_settings -> Device.home_dir -> data_dir -> "."
 -- Validates that directories exist, deduplicates identical paths, and prunes sub-paths of already included roots.
@@ -451,8 +480,7 @@ function ArchiverMgr.getEffectiveBooksDirs(custom_dirs)
     local valid_dirs = {}
     local seen = {}
     for _, path in ipairs(raw_candidates) do
-        local norm = path:gsub("\\", "/"):gsub("/+$", "")
-        if norm == "" then norm = "/" end
+        local norm = normalizeDir(path)
         if not seen[norm] then
             if lfs and lfs.attributes and lfs.attributes(norm, "mode") == "directory" then
                 seen[norm] = true
@@ -488,17 +516,17 @@ function ArchiverMgr.getEffectiveBooksDirs(custom_dirs)
     if _G.G_reader_settings and type(_G.G_reader_settings.readSetting) == "function" then
         local home_dir = _G.G_reader_settings:readSetting("home_dir")
         if home_dir and home_dir ~= "" and lfs and lfs.attributes and lfs.attributes(home_dir, "mode") == "directory" then
-            return { home_dir:gsub("\\", "/"):gsub("/+$", "") }
+            return { normalizeDir(home_dir) }
         end
     end
     local ok_dev, Device = pcall(require, "device")
     if ok_dev and Device and Device.home_dir and Device.home_dir ~= "" then
         if lfs and lfs.attributes and lfs.attributes(Device.home_dir, "mode") == "directory" then
-            return { Device.home_dir:gsub("\\", "/"):gsub("/+$", "") }
+            return { normalizeDir(Device.home_dir) }
         end
     end
     if ok_ds and DataStorage and type(DataStorage.getDataDir) == "function" then
-        return { DataStorage:getDataDir():gsub("\\", "/"):gsub("/+$", "") }
+        return { normalizeDir(DataStorage:getDataDir()) }
     end
     return { "." }
 end
@@ -1056,6 +1084,28 @@ function ArchiverMgr.createWriter(filepath, format)
                 native = true,
                 writer = writer,
                 addMemory = function(self, entry_path, content, mtime)
+                    -- KOReader's Writer:addFileFromMemory passes the Lua number 0644, which is
+                    -- decimal 644 (octal 1204), so extracted files came out as --w----r--.
+                    -- Write the entry ourselves with the intended 0644 (decimal 420).
+                    local libarchive = cached_libarchive or (self.writer and self.writer.libarchive)
+                    if libarchive and self.writer and self.writer.archive and libarchive.archive_entry_new then
+                        content = content or ""
+                        local entry = libarchive.archive_entry_new()
+                        libarchive.archive_entry_set_pathname(entry, entry_path)
+                        libarchive.archive_entry_set_size(entry, #content)
+                        if libarchive.archive_entry_set_filetype then
+                            pcall(libarchive.archive_entry_set_filetype, entry, libarchive.AE_IFREG or 32768)
+                        end
+                        libarchive.archive_entry_set_mtime(entry, mtime or os.time(), 0)
+                        libarchive.archive_entry_set_perm(entry, 420) -- 0644
+                        libarchive.archive_write_header(self.writer.archive, entry)
+                        local written = #content > 0 and libarchive.archive_write_data(self.writer.archive, content, #content) or 0
+                        libarchive.archive_entry_free(entry)
+                        if written ~= #content then
+                            return false, "failed writing " .. tostring(entry_path) .. " to archive"
+                        end
+                        return true
+                    end
                     return self.writer:addFileFromMemory(entry_path, content, mtime)
                 end,
                 addDisk = function(self, entry_path, disk_path, mtime, on_chunk, is_canceled)
@@ -1160,6 +1210,20 @@ function ArchiverMgr.createWriter(filepath, format)
     }
 end
 
+--- Loads KOReader's SQLite binding. KOReader ships it as "lua-ljsqlite3/init"
+-- (that is what its statistics and vocabulary plugins require); there is no
+-- top-level "ljsqlite3" module, so that name is only a fallback.
+-- @return table|nil SQ3
+function ArchiverMgr.loadSqlite()
+    for _, name in ipairs({ "lua-ljsqlite3/init", "ljsqlite3" }) do
+        local ok, mod = pcall(require, name)
+        if ok and type(mod) == "table" and type(mod.open) == "function" then
+            return mod
+        end
+    end
+    return nil
+end
+
 --- Writes a self-contained, transactionally consistent copy of a live SQLite
 -- database to dest_path using VACUUM INTO. The copy has no -wal/-shm companions,
 -- so it can't be paired with a write-ahead log from a different moment.
@@ -1168,8 +1232,8 @@ function ArchiverMgr.snapshotSqliteDatabase(src_path, dest_path)
     if not lfs or not lfs.attributes or lfs.attributes(src_path, "mode") ~= "file" then
         return false, "Source database not found"
     end
-    local ok_sq3, SQ3 = pcall(require, "ljsqlite3")
-    if not ok_sq3 or not SQ3 or type(SQ3.open) ~= "function" then
+    local SQ3 = ArchiverMgr.loadSqlite()
+    if not SQ3 then
         return false, "SQLite library unavailable"
     end
     os.remove(dest_path)
@@ -1228,7 +1292,10 @@ function ArchiverMgr.createBackup(options)
     local components = options.components or Constants.DEFAULT_COMPONENT_SELECTION
     local backup_name = options.backup_name or "backup"
     local data_dir = options.data_dir or (ok_ds and DataStorage and DataStorage.getDataDir and DataStorage:getDataDir()) or "."
-    local books_dirs = options.books_dirs or (options.books_dir and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+    local books_dirs = ArchiverMgr.sanitizeDirList(options.books_dirs)
+    if not books_dirs or #books_dirs == 0 then
+        books_dirs = (type(options.books_dir) == "string" and options.books_dir ~= "" and { options.books_dir }) or ArchiverMgr.getEffectiveBooksDirs()
+    end
     local books_dir = books_dirs[1] or ArchiverMgr.getEffectiveBooksDir()
     local on_progress = options.on_progress
     local is_canceled = options.is_canceled
@@ -1389,8 +1456,8 @@ function ArchiverMgr.createBackup(options)
                             if ok_logger and logger then
                                 logger.warn("Backup: SQLite snapshot failed for", db_name, ":", tostring(snap_err))
                             end
-                            local ok_sq3, SQ3 = pcall(require, "ljsqlite3")
-                            if ok_sq3 and SQ3 and type(SQ3.open) == "function" then
+                            local SQ3 = ArchiverMgr.loadSqlite()
+                            if SQ3 then
                                 pcall(function()
                                     local db = SQ3.open(db_path)
                                     if db then
