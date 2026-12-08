@@ -78,7 +78,7 @@ def main():
             push_cmd.append(new_version)
             
         run_cmd(push_cmd, cwd=repo_root)
-        print(f"\n✅ Release {new_version} completed and pushed successfully!")
+        print(f"\nRelease {new_version} completed and pushed successfully!")
     except subprocess.CalledProcessError as e:
         print(f"Error during git operations: {e}")
         sys.exit(1)
