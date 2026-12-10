@@ -315,11 +315,41 @@ def parse_json_response(text):
 
     return None
 
+# Tried in order: when one is overloaded (503) or retired (404), the next takes over.
+# https://ai.google.dev/gemini-api/docs/models
+GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+]
+
+_last_good_model = None
+
+def get_gemini_models():
+    """Last model that worked, then GEMINI_MODEL if set, then the defaults."""
+    preferred = [_last_good_model, os.environ.get("GEMINI_MODEL")]
+    return list(dict.fromkeys(m for m in preferred + GEMINI_MODELS if m))
+
 def call_gemini(prompt):
+    global _last_good_model
     key = get_gemini_key()
     if not key: return None
 
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    models = get_gemini_models()
+    for i, model in enumerate(models):
+        result, try_next = call_gemini_model(model, key, prompt)
+        if result:
+            _last_good_model = model
+            return result
+        if not try_next:
+            break
+        if i + 1 < len(models):
+            print(f"  - Switching to {models[i + 1]}...")
+    return None
+
+def call_gemini_model(model, key, prompt):
+    """Returns (parsed_json or None, whether another model is worth trying)."""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
     headers = {"Content-Type": "application/json"}
     data = {
@@ -329,52 +359,40 @@ def call_gemini(prompt):
 
     req = urllib.request.Request(url, data=json.dumps(data).encode('utf-8'), headers=headers, method='POST')
 
-    max_retries = 3
-    for attempt in range(max_retries):
+    max_attempts = 3
+    for attempt in range(max_attempts):
+        last_attempt = attempt == max_attempts - 1
         try:
             with urllib.request.urlopen(req, timeout=90) as response:
                 res_data = json.loads(response.read().decode('utf-8'))
                 parts = res_data.get('candidates', [{}])[0].get('content', {}).get('parts', [])
-                if not parts:
-                    if attempt < max_retries - 1:
-                        time.sleep(3 * (attempt + 1))
-                        continue
-                    return None
-                text = parts[0].get('text', '')
-                parsed = parse_json_response(text)
+                parsed = parse_json_response(parts[0].get('text', '')) if parts else None
                 if parsed:
-                    return parsed
-
-                if attempt < max_retries - 1:
-                    print(f"  - Invalid JSON in response (attempt {attempt + 1}/{max_retries - 1}). Retrying...")
+                    return parsed, False
+                print(f"  - {model}: empty or invalid response (attempt {attempt + 1}/{max_attempts}).")
+                if not last_attempt:
                     time.sleep(3 * (attempt + 1))
-                    continue
-                else:
-                    print(f"API Error: Failed to parse JSON response after {max_retries} attempts.")
-                    return None
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
-                sleep_time = 20 * (attempt + 1)
-                print(f"  - HTTP {e.code}, waiting {sleep_time}s before retry {attempt + 1}/{max_retries - 1}...")
-                time.sleep(sleep_time)
-            else:
+            if e.code == 404:
+                print(f"  - {model}: not available (HTTP 404).")
+                return None, True
+            if e.code not in (429, 500, 502, 503, 504):
+                # Bad key or bad request: another model would fail the same way
                 print(f"API Error calling Gemini: {e}")
-                return None
+                return None, False
+            print(f"  - {model}: HTTP {e.code} (attempt {attempt + 1}/{max_attempts}).")
+            if not last_attempt:
+                time.sleep(5 * (attempt + 1))
         except urllib.error.URLError as e:
             print(f"API Connection Error: {e}")
-            if attempt < max_retries - 1:
-                time.sleep(5)
-            else:
-                return None
+            if last_attempt:
+                return None, False
+            time.sleep(5)
         except Exception as e:
-            if attempt < max_retries - 1:
-                print(f"  - Request/parse warning: {e}. Retrying ({attempt + 1}/{max_retries - 1})...")
+            print(f"  - {model}: request/parse warning: {e} (attempt {attempt + 1}/{max_attempts}).")
+            if not last_attempt:
                 time.sleep(3 * (attempt + 1))
-                continue
-            else:
-                print(f"API Error: {e}")
-                return None
-    return None
+    return None, True
 
 def translate_all_gemini(all_untranslated, lang_names, max_pairs=40):
     flat_pairs = []
