@@ -751,17 +751,56 @@ function ArchiverMgr.scanBooksDirectory(books_dir, seen_paths, exclude_dir, arch
     local norm_books_dir = books_dir:gsub("[/\\]+$", "")
     local norm_exclude_dir = exclude_dir and exclude_dir:gsub("[/\\]+$", "")
 
-    local function isFolderAllowed(rel_path)
-        if not selected_folders then return true end
-        if rel_path == "" then
-            return selected_folders[""] or selected_folders["."] or selected_folders["/"] or false
+    -- The folder picker saves full paths; paths relative to books_dir are accepted too.
+    local function normalizeKey(path)
+        local p = path:gsub("\\", "/")
+        if p ~= "/" then p = p:gsub("/+$", "") end
+        return p
+    end
+
+    local selected = nil
+    if selected_folders then
+        selected = {}
+        for path, enabled in pairs(selected_folders) do
+            if enabled and type(path) == "string" then
+                selected[normalizeKey(path)] = true
+            end
         end
-        local norm_rel = rel_path:gsub("\\", "/")
-        if selected_folders[norm_rel] then return true end
-        local p = norm_rel
-        while p:find("/") do
-            p = p:match("^(.*)/[^/]+$")
-            if p and selected_folders[p] then return true end
+    end
+
+    local root = normalizeKey(norm_books_dir)
+
+    local function parentOf(path)
+        if path == "/" then return nil end
+        local parent = path:match("^(.*)/[^/]*$")
+        if parent == "" then return "/" end
+        return parent
+    end
+
+    -- Selecting a folder above the library root selects the whole library.
+    local whole_library = false
+    if selected then
+        local p = parentOf(root)
+        while p do
+            if selected[p] then
+                whole_library = true
+                break
+            end
+            p = parentOf(p)
+        end
+    end
+
+    -- A selected subfolder includes everything under it. Selecting the library
+    -- root itself includes only the books directly inside it.
+    local function isFolderAllowed(rel_path)
+        if not selected or whole_library then return true end
+        if rel_path == "" then
+            return selected[root] or selected[""] or selected["."] or false
+        end
+        local p = rel_path:gsub("\\", "/")
+        while p and p ~= "/" do
+            if selected[p] or selected[root .. "/" .. p] then return true end
+            p = parentOf(p)
         end
         return false
     end
@@ -781,7 +820,7 @@ function ArchiverMgr.scanBooksDirectory(books_dir, seen_paths, exclude_dir, arch
                     end
                 elseif mode == "file" then
                     if ArchiverMgr.isBookFile(item) and not seen_paths[full] then
-                        if not selected_folders or isFolderAllowed(rel_path) then
+                        if isFolderAllowed(rel_path) then
                             seen_paths[full] = true
                             local rel_file = (rel_path ~= "") and (rel_path .. "/" .. item) or item
                             table.insert(files, {

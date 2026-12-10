@@ -889,6 +889,10 @@ msgstr "Nessun backup trovato in:\n%s"
 msgid "No backup files found on %s."
 msgstr "Nessun file di backup trovato su %s."
 
+# en-hash: 0f52df45e4e755efa32083c198fc3268
+msgid "No books found in the selected folders.\n\nContinue without book files?"
+msgstr "Nessun libro nelle cartelle selezionate.\n\nContinuare senza i file dei libri?"
+
 # en-hash: 381a1ea5a9c983d4f0c886bf76a79ee4
 msgid "No cloud provider is currently selected."
 msgstr "Nessun provider cloud selezionato al momento."
@@ -1364,6 +1368,10 @@ msgstr "Annulla ultimo ripristino"
 # en-hash: 70708f49ce9f2126eff1a042468ed746
 msgid "Undo failed: %s"
 msgstr "Annullamento non riuscito: %s"
+
+# en-hash: 3cbe7486573bd90e86f1a24c48b22a60
+msgid "Unexpected error during restore: %s"
+msgstr "Errore imprevisto durante il ripristino: %s"
 
 # en-hash: 47e6e74ed1394da91cdf1d7baa6d7212
 msgid "Upload failed (HTTP %s): %s"

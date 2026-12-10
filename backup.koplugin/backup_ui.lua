@@ -1278,7 +1278,7 @@ function BackupUI.showCreateDialog(wizard_state)
             end)
         end
 
-        -- Pre-flight checks: storage headroom & large payload warning
+        -- Pre-flight checks: empty folder selection, storage headroom & large payload warning
         local bdirs = s.custom_books_dirs or ArchiverMgr.getEffectiveBooksDirs()
         local books_summary = nil
         if state.components[Constants.COMPONENTS.BOOKS] then
@@ -1286,6 +1286,14 @@ function BackupUI.showCreateDialog(wizard_state)
                 book_mode = state.book_mode,
                 selected_folders = state.selected_folders,
             })
+        end
+
+        local function checkSpaceAndSize()
+            if not books_summary then
+                UIManager:nextTick(runActualArchiving)
+                return
+            end
+
             local needed_bytes = (books_summary and books_summary.total_size or 0) + Constants.DISK_SPACE_HEADROOM_BYTES
             local free_space = Retention.getFreeDiskSpace(backup_dir)
             if free_space and free_space < needed_bytes then
@@ -1343,9 +1351,29 @@ function BackupUI.showCreateDialog(wizard_state)
                 UIManager:show(warn_box)
                 return
             end
+
+            UIManager:nextTick(runActualArchiving)
         end
 
-        UIManager:nextTick(runActualArchiving)
+        if books_summary and books_summary.count == 0 and state.book_mode == Constants.BOOK_BACKUP_MODES.FOLDERS then
+            local empty_box
+            empty_box = ConfirmBox:new{
+                text = _("No books found in the selected folders.\n\nContinue without book files?"),
+                ok_text = _("Continue"),
+                cancel_text = _("Cancel"),
+                ok_callback = function()
+                    UIManager:close(empty_box)
+                    checkSpaceAndSize()
+                end,
+                cancel_callback = function()
+                    UIManager:close(empty_box)
+                end,
+            }
+            UIManager:show(empty_box)
+            return
+        end
+
+        checkSpaceAndSize()
     end
 
     local function getComponentSummary()

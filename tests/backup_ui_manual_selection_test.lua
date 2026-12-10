@@ -128,6 +128,35 @@ describe("backup_ui manual backup component selection persistence", function()
         ArchiverMgr.getAvailablePlugins = orig_getPlugins
     end)
 
+    it("warns before creating a backup when the selected book folders hold no books", function()
+        local orig_createBackup = ArchiverMgr.createBackup
+        local orig_getBooksSummary = ArchiverMgr.getBooksSummary
+        local created = false
+        ArchiverMgr.createBackup = function()
+            created = true
+            return true, { size = 100, file_count = 5 }
+        end
+        ArchiverMgr.getBooksSummary = function()
+            return { count = 0, total_size = 0, mode = "folders", files = {} }
+        end
+
+        local s = BackupUI.getPluginSettings()
+        local orig_mode = s.book_backup_mode
+        s.book_backup_mode = Constants.BOOK_BACKUP_MODES.FOLDERS
+        s.manual_backup_components = { [Constants.COMPONENTS.BOOKS] = true }
+
+        BackupUI.showCreateDialog()
+        findButton(last_dialog, "Create Backup").callback()
+
+        local warning = shown_dialogs[#shown_dialogs]
+        assert.is_truthy(warning.text:match("No books found in the selected folders"))
+        assert.is_false(created)
+
+        ArchiverMgr.createBackup = orig_createBackup
+        ArchiverMgr.getBooksSummary = orig_getBooksSummary
+        s.book_backup_mode = orig_mode
+    end)
+
     it("persists manual_backup_components and sub-selections when backup creation starts", function()
         local orig_createBackup = ArchiverMgr.createBackup
         local captured_opts = nil

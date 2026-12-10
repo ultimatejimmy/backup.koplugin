@@ -51,7 +51,7 @@ msgstr "%s belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
 
 # en-hash: 759479c667d9175ebee00c325b32394f
 msgid "(%d fld) ▸"
-msgstr "(%d fld) ▸"
+msgstr "(%d fls) ▸"
 
 # en-hash: 4bc56877a98a3b5f59735f579cf735a6
 msgid "+ New"
@@ -889,6 +889,10 @@ msgstr "Tidak ada file cadangan ditemukan di:\n%s"
 msgid "No backup files found on %s."
 msgstr "Tidak ada file cadangan yang ditemukan di %s."
 
+# en-hash: 0f52df45e4e755efa32083c198fc3268
+msgid "No books found in the selected folders.\n\nContinue without book files?"
+msgstr "Tidak ada buku di folder yang dipilih.\n\nLanjutkan tanpa file buku?"
+
 # en-hash: 381a1ea5a9c983d4f0c886bf76a79ee4
 msgid "No cloud provider is currently selected."
 msgstr "Belum ada penyedia cloud yang dipilih."
@@ -1364,6 +1368,10 @@ msgstr "Batalkan Pemulihan Terakhir"
 # en-hash: 70708f49ce9f2126eff1a042468ed746
 msgid "Undo failed: %s"
 msgstr "Batal gagal: %s"
+
+# en-hash: 3cbe7486573bd90e86f1a24c48b22a60
+msgid "Unexpected error during restore: %s"
+msgstr "Terjadi kesalahan tak terduga saat memulihkan: %s"
 
 # en-hash: 47e6e74ed1394da91cdf1d7baa6d7212
 msgid "Upload failed (HTTP %s): %s"

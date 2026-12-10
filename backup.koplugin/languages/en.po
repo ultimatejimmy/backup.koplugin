@@ -668,6 +668,9 @@ msgstr "No backup files found in:\n%s"
 msgid "No backup files found on %s."
 msgstr "No backup files found on %s."
 
+msgid "No books found in the selected folders.\n\nContinue without book files?"
+msgstr "No books found in the selected folders.\n\nContinue without book files?"
+
 msgid "No cloud provider is currently selected."
 msgstr "No cloud provider is currently selected."
 
@@ -1024,6 +1027,9 @@ msgstr "Undo Last Restore"
 
 msgid "Undo failed: %s"
 msgstr "Undo failed: %s"
+
+msgid "Unexpected error during restore: %s"
+msgstr "Unexpected error during restore: %s"
 
 msgid "Upload failed (HTTP %s): %s"
 msgstr "Upload failed (HTTP %s): %s"

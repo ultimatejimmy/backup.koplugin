@@ -889,6 +889,10 @@ msgstr "다음 위치에서 백업 파일을 찾을 수 없습니다:\n%s"
 msgid "No backup files found on %s."
 msgstr "%s에서 백업 파일을 찾을 수 없습니다."
 
+# en-hash: 0f52df45e4e755efa32083c198fc3268
+msgid "No books found in the selected folders.\n\nContinue without book files?"
+msgstr "선택한 폴더에 책이 없습니다.\n\n책 파일 없이 계속할까요?"
+
 # en-hash: 381a1ea5a9c983d4f0c886bf76a79ee4
 msgid "No cloud provider is currently selected."
 msgstr "현재 선택된 클라우드 제공업체가 없습니다."
@@ -1364,6 +1368,10 @@ msgstr "마지막 복원 취소"
 # en-hash: 70708f49ce9f2126eff1a042468ed746
 msgid "Undo failed: %s"
 msgstr "실행 취소 실패: %s"
+
+# en-hash: 3cbe7486573bd90e86f1a24c48b22a60
+msgid "Unexpected error during restore: %s"
+msgstr "복원 중 예기치 않은 오류가 발생했습니다: %s"
 
 # en-hash: 47e6e74ed1394da91cdf1d7baa6d7212
 msgid "Upload failed (HTTP %s): %s"

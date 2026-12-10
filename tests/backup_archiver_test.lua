@@ -1063,4 +1063,116 @@ describe("backup_archiver", function()
             os.execute("rm -rf " .. test_dir)
         end)
     end)
+
+    describe("Selected Subfolders book mode (issue #25)", function()
+        local test_dir = "/tmp/test_selected_book_folders"
+        local lib = test_dir .. "/storage/library"
+        local lib2 = test_dir .. "/storage/second"
+
+        local function writeFile(path)
+            local f = assert(io.open(path, "w"))
+            f:write("book")
+            f:close()
+        end
+
+        before_each(function()
+            os.execute("rm -rf " .. test_dir)
+            os.execute("mkdir -p " .. lib .. "/Fiction/SciFi " .. lib .. "/Fiction2 " .. lib2 .. "/Comics " .. test_dir .. "/dest")
+            writeFile(lib .. "/top.epub")
+            writeFile(lib .. "/Fiction/novel.epub")
+            writeFile(lib .. "/Fiction/SciFi/space.epub")
+            writeFile(lib .. "/Fiction2/other.epub")
+            writeFile(lib2 .. "/Comics/comic.cbz")
+        end)
+
+        after_each(function()
+            os.execute("rm -rf " .. test_dir)
+        end)
+
+        local function pathsFor(selected, books_dirs)
+            local summary = ArchiverMgr.getBooksSummary(test_dir, books_dirs or { lib }, nil, {
+                book_mode = Constants.BOOK_BACKUP_MODES.FOLDERS,
+                selected_folders = selected,
+            })
+            local paths = {}
+            for _, f in ipairs(summary.files) do table.insert(paths, f.archive_path) end
+            table.sort(paths)
+            return paths
+        end
+
+        local fiction = {
+            "books/primary/Fiction/SciFi/space.epub",
+            "books/primary/Fiction/novel.epub",
+        }
+        local everything = {
+            "books/primary/Fiction/SciFi/space.epub",
+            "books/primary/Fiction/novel.epub",
+            "books/primary/Fiction2/other.epub",
+            "books/primary/top.epub",
+        }
+
+        it("matches the full paths saved by the folder picker", function()
+            assert.are.same(fiction, pathsFor({ [lib .. "/Fiction"] = true }))
+        end)
+
+        it("matches paths relative to the library root", function()
+            assert.are.same(fiction, pathsFor({ Fiction = true }))
+        end)
+
+        it("includes only the selected nested folder", function()
+            assert.are.same({ "books/primary/Fiction/SciFi/space.epub" },
+                pathsFor({ [lib .. "/Fiction/SciFi"] = true }))
+        end)
+
+        it("includes only direct books when the library root is selected", function()
+            assert.are.same({ "books/primary/top.epub" }, pathsFor({ [lib] = true }))
+        end)
+
+        it("includes the whole library when a parent of the root is selected", function()
+            assert.are.same(everything, pathsFor({ [test_dir .. "/storage"] = true }))
+            assert.are.same(everything, pathsFor({ ["/"] = true }))
+        end)
+
+        it("matches folders in a second library root", function()
+            assert.are.same({ "books/roots/2/Comics/comic.cbz" },
+                pathsFor({ [lib2 .. "/Comics"] = true }, { lib, lib2 }))
+        end)
+
+        it("tolerates trailing slashes on the root and the selection", function()
+            assert.are.same(fiction, pathsFor({ [lib .. "/Fiction/"] = true }, { lib .. "/" }))
+        end)
+
+        it("includes nothing for an empty or unmatched selection", function()
+            assert.are.same({}, pathsFor({}))
+            assert.are.same({}, pathsFor({ [lib .. "/Fiction"] = false }))
+            assert.are.same({}, pathsFor({ [test_dir .. "/elsewhere"] = true }))
+        end)
+
+        it("writes the selected books into the archive", function()
+            local archive_out = test_dir .. "/dest/backup.tar"
+            local ok, err = ArchiverMgr.createBackup{
+                archive_path = archive_out,
+                format = "tar",
+                data_dir = test_dir,
+                components = { [Constants.COMPONENTS.BOOKS] = true },
+                book_mode = Constants.BOOK_BACKUP_MODES.FOLDERS,
+                selected_folders = { [lib .. "/Fiction"] = true },
+                books_dirs = { lib },
+            }
+            assert.is_true(ok, err)
+
+            local reader = ArchiverMgr.TarReader:new()
+            assert.is_true(reader:open(archive_out))
+            local books = {}
+            for _, e in ipairs(reader.entries) do
+                if e.path:match("^books/") then table.insert(books, e.path) end
+            end
+            reader:close()
+            table.sort(books)
+            assert.are.same(fiction, books)
+
+            local mf = ArchiverMgr.readManifest(archive_out)
+            assert.are.equal(2, mf.books_summary.count)
+        end)
+    end)
 end)
