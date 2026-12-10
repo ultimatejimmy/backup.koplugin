@@ -108,7 +108,7 @@ describe("backup_ui manual backup component selection persistence", function()
         s.manual_backup_components = {
             [Constants.COMPONENTS.PLUGINS] = true,
         }
-        -- User only previously selected old_plugin; new_plugin was installed later
+        -- User previously saved old_plugin on; new_plugin was installed later
         s.manual_backup_selected_plugins = {
             ["old_plugin"] = true,
         }
@@ -123,7 +123,8 @@ describe("backup_ui manual backup component selection persistence", function()
         -- In components dialog, User Plugins row has a drill-down button showing (1/2) ▸
         local drill_btn = findButtonMatching(last_dialog, "%(%d+/%d+%)")
         assert.is_not_nil(drill_btn)
-        assert.is_truthy(drill_btn.text:match("%(1/2%)"))
+        -- new_plugin was never saved as off, so it starts selected too (2/2)
+        assert.is_truthy(drill_btn.text:match("%(2/2%)"))
 
         ArchiverMgr.getAvailablePlugins = orig_getPlugins
     end)

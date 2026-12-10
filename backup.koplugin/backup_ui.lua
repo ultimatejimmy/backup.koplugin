@@ -1076,7 +1076,8 @@ function BackupUI.showCreateDialog(wizard_state)
             local sel = {}
             if saved then
                 for _, name in ipairs(available) do
-                    sel[name] = (saved[name] == true)
+                    -- Only an explicit false is off; items installed since the save start on
+                    sel[name] = (saved[name] ~= false)
                 end
             else
                 for _, name in ipairs(available) do
@@ -2932,37 +2933,18 @@ function BackupUI.showAutoBackupComponentsDialog(on_done_cb)
         comps[k] = v
     end
 
+    -- Items not yet saved (e.g. installed since the last save) start selected
     local avail_plugins = ArchiverMgr.getAvailablePlugins(data_dir)
-    local sel_plugins = {}
-    if s.auto_backup_selected_plugins then
-        for k, v in pairs(s.auto_backup_selected_plugins) do sel_plugins[k] = v end
-    else
-        for _, p in ipairs(avail_plugins) do sel_plugins[p] = true end
-    end
+    local sel_plugins = ArchiverMgr.resolveSelection(s.auto_backup_selected_plugins, avail_plugins) or ArchiverMgr.resolveSelection({}, avail_plugins)
 
     local avail_patches = ArchiverMgr.getAvailablePatches(data_dir)
-    local sel_patches = {}
-    if s.auto_backup_selected_patches then
-        for k, v in pairs(s.auto_backup_selected_patches) do sel_patches[k] = v end
-    else
-        for _, pt in ipairs(avail_patches) do sel_patches[pt] = true end
-    end
+    local sel_patches = ArchiverMgr.resolveSelection(s.auto_backup_selected_patches, avail_patches) or ArchiverMgr.resolveSelection({}, avail_patches)
 
     local avail_fonts = ArchiverMgr.getAvailableFonts(data_dir)
-    local sel_fonts = {}
-    if s.auto_backup_selected_fonts then
-        for k, v in pairs(s.auto_backup_selected_fonts) do sel_fonts[k] = v end
-    else
-        for _, f in ipairs(avail_fonts) do sel_fonts[f] = true end
-    end
+    local sel_fonts = ArchiverMgr.resolveSelection(s.auto_backup_selected_fonts, avail_fonts) or ArchiverMgr.resolveSelection({}, avail_fonts)
 
     local avail_dicts = ArchiverMgr.getAvailableDictionaries(data_dir)
-    local sel_dicts = {}
-    if s.auto_backup_selected_dicts then
-        for k, v in pairs(s.auto_backup_selected_dicts) do sel_dicts[k] = v end
-    else
-        for _, d in ipairs(avail_dicts) do sel_dicts[d] = true end
-    end
+    local sel_dicts = ArchiverMgr.resolveSelection(s.auto_backup_selected_dicts, avail_dicts) or ArchiverMgr.resolveSelection({}, avail_dicts)
 
     showComponentsSelectionDialog{
         title = _("Auto-Backup Components"),

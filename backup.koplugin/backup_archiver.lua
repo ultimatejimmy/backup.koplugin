@@ -296,6 +296,21 @@ function ArchiverMgr.getAvailablePlugins(data_dir)
     return list
 end
 
+--- Turns a saved selection into the filter scanDirectory uses. An item is included
+--- unless it was explicitly saved as false, so items installed after the selection
+--- was saved are included by default.
+-- @param saved table|nil: saved selection (name -> true/false), nil = nothing saved
+-- @param available table: names of items currently installed
+-- @return table|nil: name -> boolean for each available item, or nil when nothing was saved
+function ArchiverMgr.resolveSelection(saved, available)
+    if not saved then return nil end
+    local sel = {}
+    for _, name in ipairs(available or {}) do
+        sel[name] = (saved[name] ~= false)
+    end
+    return sel
+end
+
 --- Scans and returns list of installed user patches.
 -- @param data_dir string: KOReader data directory
 -- @return table: sorted array of patch file names
@@ -1410,11 +1425,17 @@ function ArchiverMgr.createBackup(options)
             end
         end
 
+        -- Items installed after a selection was saved are included unless saved as false
+        local sel_plugins = ArchiverMgr.resolveSelection(options.selected_plugins, ArchiverMgr.getAvailablePlugins(data_dir))
+        local sel_patches = ArchiverMgr.resolveSelection(options.selected_patches, ArchiverMgr.getAvailablePatches(data_dir))
+        local sel_fonts = ArchiverMgr.resolveSelection(options.selected_fonts, ArchiverMgr.getAvailableFonts(data_dir))
+        local sel_dicts = ArchiverMgr.resolveSelection(options.selected_dictionaries, ArchiverMgr.getAvailableDictionaries(data_dir))
+
         -- 2. Plugins
         if components[Constants.COMPONENTS.PLUGINS] then
             local p_dir = data_dir .. "/plugins"
             if lfs and lfs.attributes and lfs.attributes(p_dir, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(p_dir, "plugins", true, false, options.selected_plugins))
+                collectFiles(ArchiverMgr.scanDirectory(p_dir, "plugins", true, false, sel_plugins))
             end
         end
 
@@ -1422,7 +1443,7 @@ function ArchiverMgr.createBackup(options)
         if components[Constants.COMPONENTS.PATCHES] then
             local pt_dir = data_dir .. "/patches"
             if lfs and lfs.attributes and lfs.attributes(pt_dir, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(pt_dir, "patches", false, false, options.selected_patches))
+                collectFiles(ArchiverMgr.scanDirectory(pt_dir, "patches", false, false, sel_patches))
             end
         end
 
@@ -1430,7 +1451,7 @@ function ArchiverMgr.createBackup(options)
         if components[Constants.COMPONENTS.FONTS] then
             local f_dir = data_dir .. "/fonts"
             if lfs and lfs.attributes and lfs.attributes(f_dir, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(f_dir, "fonts", false, false, options.selected_fonts))
+                collectFiles(ArchiverMgr.scanDirectory(f_dir, "fonts", false, false, sel_fonts))
             end
         end
 
@@ -1534,19 +1555,19 @@ function ArchiverMgr.createBackup(options)
         if components[Constants.COMPONENTS.DICTIONARIES] then
             local dict_dir = data_dir .. "/data/dict"
             if lfs and lfs.attributes and lfs.attributes(dict_dir, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(dict_dir, "data/dict", false, false, options.selected_dictionaries))
+                collectFiles(ArchiverMgr.scanDirectory(dict_dir, "data/dict", false, false, sel_dicts))
             end
             local dict_alt = data_dir .. "/dict"
             if lfs and lfs.attributes and lfs.attributes(dict_alt, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(dict_alt, "dict", false, false, options.selected_dictionaries))
+                collectFiles(ArchiverMgr.scanDirectory(dict_alt, "dict", false, false, sel_dicts))
             end
             local tess_dir = data_dir .. "/data/tessdata"
             if lfs and lfs.attributes and lfs.attributes(tess_dir, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(tess_dir, "data/tessdata", false, false, options.selected_dictionaries))
+                collectFiles(ArchiverMgr.scanDirectory(tess_dir, "data/tessdata", false, false, sel_dicts))
             end
             local tess_alt = data_dir .. "/tessdata"
             if lfs and lfs.attributes and lfs.attributes(tess_alt, "mode") == "directory" then
-                collectFiles(ArchiverMgr.scanDirectory(tess_alt, "tessdata", false, false, options.selected_dictionaries))
+                collectFiles(ArchiverMgr.scanDirectory(tess_alt, "tessdata", false, false, sel_dicts))
             end
         end
 

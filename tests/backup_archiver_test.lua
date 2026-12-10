@@ -897,6 +897,50 @@ describe("backup_archiver", function()
             os.execute("rm -rf " .. test_dir)
         end)
 
+        it("includes patches installed after the selection was saved, unless saved as false", function()
+            local test_dir = "/tmp/test_new_item_selection"
+            os.execute("rm -rf " .. test_dir)
+            os.execute("mkdir -p " .. test_dir .. "/patches")
+            for _, name in ipairs({"1-old-on.lua", "2-old-off.lua", "3-new.lua"}) do
+                local fh = io.open(test_dir .. "/patches/" .. name, "w")
+                if fh then fh:write(name) fh:close() end
+            end
+
+            -- Saved before 3-new.lua existed: 1 on, 2 off
+            local ok, res = ArchiverMgr.createBackup{
+                archive_path = test_out,
+                format = "tar",
+                backup_name = "test_new_item_selection",
+                data_dir = test_dir,
+                components = { patches = true },
+                selected_patches = {
+                    ["1-old-on.lua"] = true,
+                    ["2-old-off.lua"] = false,
+                },
+            }
+            assert.is_true(ok)
+
+            local f = io.open(test_out, "rb")
+            assert.is_not_nil(f)
+            local content = f:read("*all")
+            f:close()
+
+            assert.is_not_nil(content:find("patches/1-old-on.lua", 1, true))
+            assert.is_nil(content:find("patches/2-old-off.lua", 1, true))
+            assert.is_not_nil(content:find("patches/3-new.lua", 1, true))
+
+            os.execute("rm -rf " .. test_dir)
+        end)
+
+        it("resolveSelection marks new items on and keeps explicit false", function()
+            assert.is_nil(ArchiverMgr.resolveSelection(nil, {"a", "b"}))
+
+            local sel = ArchiverMgr.resolveSelection({ a = false, gone = true }, {"a", "b"})
+            assert.is_false(sel.a)
+            assert.is_true(sel.b)
+            assert.is_nil(sel.gone)
+        end)
+
         it("filters out non-font files like README.md in getAvailableFonts", function()
             local test_dir = "/tmp/test_font_scan_dir"
             os.execute("mkdir -p " .. test_dir .. "/fonts/fontFamilyDir")
