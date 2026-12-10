@@ -434,6 +434,22 @@ describe("BackupConductor & Memory Conductor Integration", function()
             assert.is_false(cancelled_timer)
         end)
 
+        it("keeps the reminder timer when the Conductor stops only one job", function()
+            local cancels = 0
+            local orig_cancel = BackupScheduler.cancelGracePeriodTimer
+            BackupScheduler.cancelGracePeriodTimer = function() cancels = cancels + 1 end
+            for _, reason in ipairs({ "low_memory", "lease_expired", "preempted" }) do
+                BackupConductor.resetBgPruneCancel()
+                BackupConductor.cancelBackgroundWork(reason)
+                assert.is_true(BackupConductor.isBgPruneCanceled())
+            end
+            assert.are.equal(0, cancels)
+            BackupConductor.cancelBackgroundWork("suspend")
+            BackupConductor.cancelBackgroundWork() -- Backup's own suspend/close, or an older Storefront
+            BackupScheduler.cancelGracePeriodTimer = orig_cancel
+            assert.are.equal(2, cancels)
+        end)
+
         it("prefers the Conductor's debounced stabilizeBeforeFork before subprocesses", function()
             local stabilized_for
             package.loaded["storefront_conductor"] = {

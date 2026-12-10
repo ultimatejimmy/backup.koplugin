@@ -132,8 +132,15 @@ function BackupConductor.reclaimCaches(level)
 end
 
 --- Cancels pending background timers and background cloud operations.
-function BackupConductor.cancelBackgroundWork()
+-- @param reason string|nil: why the Conductor stopped a job (Conductor API 3). Nil when
+--   called by Backup itself (suspend, close) or by an older Storefront.
+function BackupConductor.cancelBackgroundWork(reason)
     _bg_prune_canceled = true
+    -- Only one job was stopped for "low_memory", "lease_expired" or "preempted":
+    -- keep the scheduled-backup reminder timer, which nothing would re-arm.
+    if reason ~= nil and reason ~= "suspend" then
+        return
+    end
     local sched = package.loaded["backup_scheduler"]
     if sched and type(sched.cancelGracePeriodTimer) == "function" then
         pcall(sched.cancelGracePeriodTimer)
